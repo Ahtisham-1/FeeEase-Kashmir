@@ -215,6 +215,8 @@ def assign_fees(
         raise HTTPException(409, detail="Fees already assigned for this class")
 
     for x in students:
+        if x.id is None:
+            raise HTTPException(500, detail="Student record has no database ID")
         fee = FeeObligation(
             student_id=x.id,
             school_id=x.school_id,
