@@ -159,7 +159,7 @@ def test_two_concurrent_payments_cannot_overpay_fee():
             assert len(payments) == 1
             assert payments[0].amount == 600
             assert fee is not None
-            assert fee.fee_status == "pending"
+            assert fee.fee_status == "partially_paid"
     finally:
         _cleanup_payment_fixture(ctx)
 
@@ -406,4 +406,213 @@ def test_db_restrict_foreign_keys_block_deleting_student_or_fee_with_children():
                 session.commit()
             session.rollback()
     finally:
+        _cleanup_payment_fixture(ctx)
+
+
+def test_fee_state_machine_partial_paid_cancelled_and_admin_patch_guards():
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+    suffix = uuid4().hex[:8]
+    admin_id: int | None = None
+    extra_fee_ids: list[int] = []
+    try:
+        with Session(engine) as session:
+            admin = User(
+                email=f"fee-state-admin-{suffix}@example.com",
+                hashed_password=hash_password("StrongPass1"),
+                role="admin",
+                school_id=ctx["school_id"],
+            )
+            session.add(admin)
+            session.commit()
+            session.refresh(admin)
+            assert admin.id is not None
+            admin_id = admin.id
+            admin_headers = {
+                "Authorization": f"Bearer {create_access_token({'sub': admin.email, 'role': 'admin'})}"
+            }
+
+        with TestClient(app) as client:
+            # Admin cannot create a fee already marked "paid"
+            create_res = client.post(
+                "/api/fees/",
+                headers=admin_headers,
+                json={
+                    "student_id": ctx["student_id"],
+                    "fee_amount": 500,
+                    "month": "March",
+                    "academic_year": 2026,
+                    "fee_type": "tuition",
+                    "fee_status": "paid",
+                },
+            )
+            assert create_res.status_code == 200
+            extra_fee_id = create_res.json()["id"]
+            extra_fee_ids.append(extra_fee_id)
+            assert create_res.json()["fee_status"] == "pending"
+
+            # Unpaid fee can be cancelled and cannot be paid afterwards
+            cancel_res = client.patch(
+                f"/api/fees/{extra_fee_id}",
+                headers=admin_headers,
+                json={"fee_status": "cancelled"},
+            )
+            assert cancel_res.status_code == 200
+            assert cancel_res.json()["fee_status"] == "cancelled"
+
+            pay_cancelled = client.post(
+                "/api/payments/",
+                headers=ctx["headers"],
+                json={
+                    "amount": 500,
+                    "fee_id": extra_fee_id,
+                    "student_id": ctx["student_id"],
+                },
+            )
+            assert pay_cancelled.status_code == 409
+
+            # Partial payment moves pending -> partially_paid
+            first_partial = client.post(
+                "/api/payments/",
+                headers=ctx["headers"],
+                json={
+                    "amount": 400,
+                    "fee_id": ctx["fee_id"],
+                    "student_id": ctx["student_id"],
+                },
+            )
+            assert first_partial.status_code == 200
+            fee_res = client.get(f"/api/fees/{ctx['fee_id']}", headers=admin_headers)
+            assert fee_res.status_code == 200
+            assert fee_res.json()["fee_status"] == "partially_paid"
+
+            list_partial = client.get(
+                "/api/fees/?fee_status=partially_paid", headers=admin_headers
+            )
+            assert list_partial.status_code == 200
+            assert any(row["id"] == ctx["fee_id"] for row in list_partial.json()["data"])
+
+            # Admin cannot shrink fee_amount below already_paid or cancel after payment
+            assert (
+                client.patch(
+                    f"/api/fees/{ctx['fee_id']}",
+                    headers=admin_headers,
+                    json={"fee_amount": 300},
+                ).status_code
+                == 409
+            )
+            assert (
+                client.patch(
+                    f"/api/fees/{ctx['fee_id']}",
+                    headers=admin_headers,
+                    json={"fee_status": "cancelled"},
+                ).status_code
+                == 409
+            )
+
+            # Second partial completes payment -> paid
+            second_partial = client.post(
+                "/api/payments/",
+                headers=ctx["headers"],
+                json={
+                    "amount": 600,
+                    "fee_id": ctx["fee_id"],
+                    "student_id": ctx["student_id"],
+                },
+            )
+            assert second_partial.status_code == 200
+            assert (
+                client.get(f"/api/fees/{ctx['fee_id']}", headers=admin_headers).json()[
+                    "fee_status"
+                ]
+                == "paid"
+            )
+
+            # Paid fee cannot have amount modified or status reverted
+            assert (
+                client.patch(
+                    f"/api/fees/{ctx['fee_id']}",
+                    headers=admin_headers,
+                    json={"fee_amount": 1200},
+                ).status_code
+                == 409
+            )
+            assert (
+                client.patch(
+                    f"/api/fees/{ctx['fee_id']}",
+                    headers=admin_headers,
+                    json={"fee_status": "pending"},
+                ).status_code
+                == 409
+            )
+    finally:
+        with Session(engine) as session:
+            for fid in extra_fee_ids:
+                fee = session.get(FeeObligation, fid)
+                if fee is not None:
+                    session.delete(fee)
+            if admin_id is not None:
+                admin_row = session.get(User, admin_id)
+                if admin_row is not None:
+                    session.delete(admin_row)
+            session.commit()
+        _cleanup_payment_fixture(ctx)
+
+
+def test_concurrent_delete_fee_and_payment_cannot_delete_paid_fee():
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+    suffix = uuid4().hex[:8]
+    admin_id: int | None = None
+    try:
+        with Session(engine) as session:
+            admin = User(
+                email=f"fee-del-admin-{suffix}@example.com",
+                hashed_password=hash_password("StrongPass1"),
+                role="admin",
+                school_id=ctx["school_id"],
+            )
+            session.add(admin)
+            session.commit()
+            session.refresh(admin)
+            assert admin.id is not None
+            admin_id = admin.id
+            admin_headers = {
+                "Authorization": f"Bearer {create_access_token({'sub': admin.email, 'role': 'admin'})}"
+            }
+
+        barrier = Barrier(2)
+        with TestClient(app) as client:
+            def run_pay():
+                barrier.wait(timeout=5)
+                return client.post(
+                    "/api/payments/",
+                    headers=ctx["headers"],
+                    json={
+                        "amount": 1000,
+                        "fee_id": ctx["fee_id"],
+                        "student_id": ctx["student_id"],
+                    },
+                )
+
+            def run_delete():
+                barrier.wait(timeout=5)
+                return client.delete(
+                    f"/api/fees/{ctx['fee_id']}",
+                    headers=admin_headers,
+                )
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                pay_fut = pool.submit(run_pay)
+                del_fut = pool.submit(run_delete)
+                pay_res = pay_fut.result()
+                del_res = del_fut.result()
+
+        # Either payment won (200 pay, 409 delete) OR delete won first (200 delete, 404 pay)
+        assert (pay_res.status_code, del_res.status_code) in {(200, 409), (404, 200)}
+    finally:
+        with Session(engine) as session:
+            if admin_id is not None:
+                admin_row = session.get(User, admin_id)
+                if admin_row is not None:
+                    session.delete(admin_row)
+            session.commit()
         _cleanup_payment_fixture(ctx)

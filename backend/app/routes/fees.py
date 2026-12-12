@@ -1,5 +1,3 @@
-from typing import Literal
-
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlmodel import col, select
 
@@ -14,6 +12,7 @@ from app.security import (
     require_admin,
     require_non_empty_text,
 )
+from app.services.fee_state import FeeStatus, validate_fee_patch
 
 router = APIRouter(
     prefix="/api/fees", tags=["Fees"], dependencies=[Depends(get_current_user)]
@@ -31,6 +30,7 @@ def create_fees(payload: FeeCreate, session: SessionDep, current_user: CurrentUs
     fee_data = payload.model_dump()
     fee_data["month"] = require_non_empty_text(payload.month, "Month")
     fee_data["fee_type"] = require_non_empty_text(payload.fee_type, "Fee type")
+    fee_data["fee_status"] = "pending"
     fee = FeeObligation(**fee_data, school_id=student.school_id)
     session.add(fee)
     session.commit()
@@ -45,7 +45,7 @@ def read_all_fees(
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=50, ge=1, le=100),
     month: str | None = Query(default=None),
-    fee_status: Literal["paid", "pending"] | None = Query(default=None),
+    fee_status: FeeStatus | None = Query(default=None),
 ):
     if current_user.role == "admin":
         if current_user.school_id is None:
@@ -105,7 +105,11 @@ def update_fees(
     session: SessionDep,
     current_user: CurrentUser,
 ):
-    fee_db = session.get(FeeObligation, fees_id)
+    fee_db = session.exec(
+        select(FeeObligation)
+        .where(FeeObligation.id == fees_id)
+        .with_for_update()
+    ).first()
     if not fee_db or fee_db.school_id != current_user.school_id:
         raise HTTPException(
             status_code=404, detail="Fees detail not found to be updated"
@@ -113,6 +117,25 @@ def update_fees(
     fee_data = feeobligation.model_dump(exclude_unset=True, exclude_none=True)
     if fee_data.get("month") is not None:
         fee_data["month"] = require_non_empty_text(fee_data["month"], "Month")
+
+    existing_payments = session.exec(
+        select(Payment).where(
+            Payment.fee_id == fees_id,
+            Payment.school_id == current_user.school_id,
+            Payment.status == "SUCCESS",
+        )
+    ).all()
+    already_paid = sum(p.amount for p in existing_payments)
+    next_amount, next_status = validate_fee_patch(
+        current_status=fee_db.fee_status,
+        current_amount=fee_db.fee_amount,
+        already_paid=already_paid,
+        requested_amount=fee_data.get("fee_amount"),
+        requested_status=fee_data.get("fee_status"),
+    )
+    fee_data["fee_amount"] = next_amount
+    fee_data["fee_status"] = next_status
+
     fee_db.sqlmodel_update(fee_data)
     session.add(fee_db)
     session.commit()
@@ -122,7 +145,11 @@ def update_fees(
 
 @router.delete("/{fees_id}", dependencies=[Depends(require_admin)])
 def delete_fees(fees_id: int, session: SessionDep, current_user: CurrentUser):
-    feeobligation = session.get(FeeObligation, fees_id)
+    feeobligation = session.exec(
+        select(FeeObligation)
+        .where(FeeObligation.id == fees_id)
+        .with_for_update()
+    ).first()
     if not feeobligation or feeobligation.school_id != current_user.school_id:
         raise HTTPException(
             status_code=404, detail="No Fees details found to be deleted"

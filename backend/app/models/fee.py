@@ -38,7 +38,7 @@ class FeeUpdate(SQLModel):
     month: str | None = None
     academic_year: int | None = None
     fee_type: Literal["tuition", "tuition+transport"] | None = None
-    fee_status: Literal["paid", "pending"] | None = None
+    fee_status: Literal["pending", "partially_paid", "paid", "cancelled"] | None = None
 
 
 # Assign fees class

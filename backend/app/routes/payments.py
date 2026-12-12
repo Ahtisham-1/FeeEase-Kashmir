@@ -12,6 +12,7 @@ from app.models.payment import Payment, PaymentCreate
 from app.models.payment_idempotency import PaymentIdempotency
 from app.models.student import StudentBlueprint
 from app.security import CurrentUser, get_current_user
+from app.services.fee_state import compute_fee_status
 
 router = APIRouter(
     prefix="/api/payments", tags=["Payments"], dependencies=[Depends(get_current_user)]
@@ -103,6 +104,8 @@ def assign_payments(
 
     if payment_db.fee_status == "paid":
         raise HTTPException(status_code=409, detail="Fee has already paid")
+    if payment_db.fee_status == "cancelled":
+        raise HTTPException(status_code=409, detail="Cannot pay a cancelled fee")
 
     if payload.amount <= 0:
         raise HTTPException(400, detail="The payment amount cannot be zero")
@@ -119,10 +122,9 @@ def assign_payments(
             400,
             detail=f"payment of {payload.amount} exceeds remaining balance of {remaining_due}",
         )
-    if (already_paid + payload.amount) >= payment_db.fee_amount:
-        payment_db.fee_status = "paid"
-    else:
-        payment_db.fee_status = "pending"
+    payment_db.fee_status = compute_fee_status(
+        already_paid + payload.amount, payment_db.fee_amount
+    )
     if student.id is None:
         raise HTTPException(500, detail="Student record has no database ID")
     paid_now = datetime.now(timezone.utc)
