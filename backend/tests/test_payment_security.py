@@ -760,3 +760,133 @@ def test_concurrent_assign_fees_does_not_duplicate_class_fees():
                     session.delete(admin_row)
             session.commit()
         _cleanup_payment_fixture(ctx)
+
+
+def test_payment_derives_student_from_fee_and_denies_unauthorized_actors():
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+    other_ctx = _setup_parent_with_fee(fee_amount=1000)
+    suffix = uuid4().hex[:8]
+    extra_user_ids: list[int] = []
+    try:
+        with Session(engine) as session:
+            # Same-school unlinked parent (parent_id=None)
+            unlinked_parent = User(
+                email=f"unlinked-parent-{suffix}@example.com",
+                hashed_password=hash_password("StrongPass1"),
+                role="parent",
+                parent_id=None,
+                school_id=ctx["school_id"],
+            )
+            # Same-school second parent
+            other_parent_bp = ParentBlueprint(
+                name="Other Same School Parent",
+                phone=f"+9197{int(suffix, 16) % 10**8:08d}",
+                school_id=ctx["school_id"],
+            )
+            session.add(unlinked_parent)
+            session.add(other_parent_bp)
+            session.flush()
+            assert unlinked_parent.id is not None and other_parent_bp.id is not None
+            extra_user_ids.append(unlinked_parent.id)
+
+            same_school_other_parent = User(
+                email=f"other-same-parent-{suffix}@example.com",
+                hashed_password=hash_password("StrongPass1"),
+                role="parent",
+                parent_id=other_parent_bp.id,
+                school_id=ctx["school_id"],
+            )
+            session.add(same_school_other_parent)
+            session.commit()
+            session.refresh(same_school_other_parent)
+            assert same_school_other_parent.id is not None
+            extra_user_ids.append(same_school_other_parent.id)
+
+            unlinked_headers = {
+                "Authorization": f"Bearer {create_access_token({'sub': unlinked_parent.email, 'role': 'parent'})}"
+            }
+            same_school_other_headers = {
+                "Authorization": f"Bearer {create_access_token({'sub': same_school_other_parent.email, 'role': 'parent'})}"
+            }
+            other_parent_bp_id = other_parent_bp.id
+
+        with TestClient(app) as client:
+            # Unlinked parent, same-school other parent, and cross-school parent denied
+            for bad_headers, expected_status in (
+                (unlinked_headers, 403),
+                (same_school_other_headers, 403),
+                (other_ctx["headers"], 404),
+            ):
+                assert (
+                    client.get(
+                        f"/api/fees/{ctx['fee_id']}", headers=bad_headers
+                    ).status_code
+                    == expected_status
+                )
+                assert (
+                    client.post(
+                        "/api/payments/",
+                        headers=bad_headers,
+                        json={
+                            "amount": 300,
+                            "fee_id": ctx["fee_id"],
+                            "student_id": ctx["student_id"],
+                        },
+                    ).status_code
+                    == expected_status
+                )
+
+            # Parent spoofing another student_id still attaches payment to fee's real student
+            spoof_res = client.post(
+                "/api/payments/",
+                headers=ctx["headers"],
+                json={
+                    "amount": 400,
+                    "fee_id": ctx["fee_id"],
+                    "student_id": other_ctx["student_id"],
+                },
+            )
+            assert spoof_res.status_code == 200
+            assert spoof_res.json()["student_id"] == ctx["student_id"]
+            assert spoof_res.json()["school_id"] == ctx["school_id"]
+
+        # Inactive school blocks authenticated parent fee/payment access (403)
+        with Session(engine) as session:
+            school = session.get(School, ctx["school_id"])
+            assert school is not None
+            school.is_active = False
+            session.add(school)
+            session.commit()
+
+        with TestClient(app) as client:
+            assert (
+                client.get(
+                    f"/api/fees/{ctx['fee_id']}", headers=ctx["headers"]
+                ).status_code
+                == 403
+            )
+            assert (
+                client.post(
+                    "/api/payments/",
+                    headers=ctx["headers"],
+                    json={
+                        "amount": 200,
+                        "fee_id": ctx["fee_id"],
+                        "student_id": ctx["student_id"],
+                    },
+                ).status_code
+                == 403
+            )
+    finally:
+        with Session(engine) as session:
+            for uid in extra_user_ids:
+                user_row = session.get(User, uid)
+                if user_row is not None:
+                    session.delete(user_row)
+            session.flush()
+            bp = session.get(ParentBlueprint, other_parent_bp_id)
+            if bp is not None:
+                session.delete(bp)
+            session.commit()
+        _cleanup_payment_fixture(ctx)
+        _cleanup_payment_fixture(other_ctx)

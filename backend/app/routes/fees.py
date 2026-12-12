@@ -105,7 +105,11 @@ def read_one_fees(
         or student.school_id != current_user.school_id
     ):
         raise HTTPException(status_code=404, detail="Fees detail not found")
-    if current_user.role == "parent" and current_user.parent_id != student.parent_id:
+    if current_user.role not in {"admin", "parent"}:
+        raise HTTPException(status_code=403, detail="Forbidden details")
+    if current_user.role == "parent" and (
+        current_user.parent_id is None or current_user.parent_id != student.parent_id
+    ):
         raise HTTPException(status_code=403, detail="Forbidden details")
     return feeobligation
 
