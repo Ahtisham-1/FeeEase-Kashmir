@@ -3,6 +3,8 @@ from threading import Barrier
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+import pytest
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.database import create_db_and_tables, engine
@@ -299,6 +301,7 @@ def test_payment_rejects_non_positive_amount_and_ignores_client_status_and_times
             assert data["status"] == "SUCCESS"
             assert data["date_time"] != spoofed_time
             assert "+" in data["date_time"] or data["date_time"].endswith("Z")
+            assert data["paid_at"] is not None
     finally:
         _cleanup_payment_fixture(ctx)
 
@@ -331,5 +334,76 @@ def test_non_success_payments_do_not_block_remaining_fee_balance():
             )
             assert res.status_code == 200
             assert res.json()["status"] == "SUCCESS"
+    finally:
+        _cleanup_payment_fixture(ctx)
+
+
+def test_db_check_constraints_reject_non_positive_fee_and_payment_amounts():
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+    try:
+        with Session(engine) as session:
+            session.add(
+                FeeObligation(
+                    student_id=ctx["student_id"],
+                    school_id=ctx["school_id"],
+                    fee_amount=0,
+                    month="February",
+                    academic_year=2026,
+                    fee_type="tuition",
+                    fee_status="pending",
+                )
+            )
+            with pytest.raises(IntegrityError):
+                session.commit()
+            session.rollback()
+
+        with Session(engine) as session:
+            session.add(
+                Payment(
+                    amount=-100,
+                    date_time="2026-12-12T00:00:00Z",
+                    fee_id=ctx["fee_id"],
+                    student_id=ctx["student_id"],
+                    school_id=ctx["school_id"],
+                    status="SUCCESS",
+                )
+            )
+            with pytest.raises(IntegrityError):
+                session.commit()
+            session.rollback()
+    finally:
+        _cleanup_payment_fixture(ctx)
+
+
+def test_db_restrict_foreign_keys_block_deleting_student_or_fee_with_children():
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+    try:
+        with TestClient(app) as client:
+            pay_res = client.post(
+                "/api/payments/",
+                headers=ctx["headers"],
+                json={
+                    "amount": 500,
+                    "fee_id": ctx["fee_id"],
+                    "student_id": ctx["student_id"],
+                },
+            )
+            assert pay_res.status_code == 200
+
+        with Session(engine) as session:
+            fee = session.get(FeeObligation, ctx["fee_id"])
+            assert fee is not None
+            session.delete(fee)
+            with pytest.raises(IntegrityError):
+                session.commit()
+            session.rollback()
+
+        with Session(engine) as session:
+            student = session.get(StudentBlueprint, ctx["student_id"])
+            assert student is not None
+            session.delete(student)
+            with pytest.raises(IntegrityError):
+                session.commit()
+            session.rollback()
     finally:
         _cleanup_payment_fixture(ctx)

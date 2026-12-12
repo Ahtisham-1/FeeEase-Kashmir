@@ -1,3 +1,4 @@
+from sqlalchemy import CheckConstraint
 from sqlmodel import SQLModel, Field, Relationship
 from typing import Literal, TYPE_CHECKING, Optional
 
@@ -7,9 +8,13 @@ if TYPE_CHECKING:
 
 # Fee Obligation
 class FeeObligation(SQLModel, table=True):
+    __table_args__ = (
+        CheckConstraint("fee_amount > 0", name="ck_feeobligation_fee_amount_positive"),
+    )
+
     id: int | None = Field(default=None, primary_key=True)
-    student_id: int | None = Field(default=None, foreign_key="studentblueprint.id")
-    school_id: int = Field(foreign_key="school.id", index=True)
+    student_id: int = Field(foreign_key="studentblueprint.id", ondelete="RESTRICT")
+    school_id: int = Field(foreign_key="school.id", index=True, ondelete="RESTRICT")
     fee_amount: int
     month: str
     academic_year: int

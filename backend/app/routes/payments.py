@@ -123,9 +123,13 @@ def assign_payments(
         payment_db.fee_status = "paid"
     else:
         payment_db.fee_status = "pending"
+    if student.id is None:
+        raise HTTPException(500, detail="Student record has no database ID")
+    paid_now = datetime.now(timezone.utc)
     payment = Payment(
         amount=payload.amount,
-        date_time=datetime.now(timezone.utc).isoformat(),
+        date_time=paid_now.isoformat(),
+        paid_at=paid_now,
         fee_id=payment_db.id,
         student_id=student.id,
         school_id=payment_db.school_id,

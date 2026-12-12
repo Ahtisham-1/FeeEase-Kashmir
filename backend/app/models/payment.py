@@ -1,14 +1,25 @@
+from datetime import datetime, timezone
+
+from sqlalchemy import CheckConstraint, Column, DateTime
 from sqlmodel import Field, SQLModel
 
 
 # Payment Model
 class Payment(SQLModel, table=True):
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="ck_payment_amount_positive"),
+    )
+
     id: int | None = Field(default=None, primary_key=True)
     amount: int
     date_time: str
-    fee_id: int | None = Field(default=None, foreign_key="feeobligation.id")
-    student_id: int | None = Field(default=None, foreign_key="studentblueprint.id")
-    school_id: int = Field(foreign_key="school.id", index=True)
+    paid_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
+    fee_id: int = Field(foreign_key="feeobligation.id", ondelete="RESTRICT")
+    student_id: int = Field(foreign_key="studentblueprint.id", ondelete="RESTRICT")
+    school_id: int = Field(foreign_key="school.id", index=True, ondelete="RESTRICT")
     status: str
 
 
