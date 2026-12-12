@@ -940,3 +940,111 @@ def test_payment_endpoint_enforces_per_user_rate_limit(monkeypatch):
             )
             session.commit()
         _cleanup_payment_fixture(ctx)
+
+
+def test_idempotency_key_min_length_non_poisoning_and_ttl_cleanup():
+    from datetime import datetime, timedelta, timezone
+    from app.cleanup import cleanup_expired_records
+
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+    key = f"retry-safe-{uuid4().hex[:8]}"
+    try:
+        with TestClient(app) as client:
+            # Too short key (< 8 chars) rejected cleanly
+            assert (
+                client.post(
+                    "/api/payments/",
+                    headers={**ctx["headers"], "Idempotency-Key": "short1"},
+                    json={
+                        "amount": 200,
+                        "fee_id": ctx["fee_id"],
+                        "student_id": ctx["student_id"],
+                    },
+                ).status_code
+                == 400
+            )
+
+            # 400 over-balance failure must NOT poison the idempotency key
+            over_res = client.post(
+                "/api/payments/",
+                headers={**ctx["headers"], "Idempotency-Key": key},
+                json={
+                    "amount": 1500,
+                    "fee_id": ctx["fee_id"],
+                    "student_id": ctx["student_id"],
+                },
+            )
+            assert over_res.status_code == 400
+
+            # Retrying with same key and valid amount succeeds and stores hash + expires_at
+            ok_res = client.post(
+                "/api/payments/",
+                headers={**ctx["headers"], "Idempotency-Key": key},
+                json={
+                    "amount": 500,
+                    "fee_id": ctx["fee_id"],
+                    "student_id": ctx["student_id"],
+                },
+            )
+            assert ok_res.status_code == 200
+            payment_id = ok_res.json()["id"]
+
+        with Session(engine) as session:
+            idem = session.exec(
+                select(PaymentIdempotency).where(
+                    PaymentIdempotency.idempotency_key == key
+                )
+            ).first()
+            assert idem is not None
+            assert idem.payment_id == payment_id
+            assert len(idem.request_hash) == 64
+            idem.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+            session.add(idem)
+            session.commit()
+
+            counts = cleanup_expired_records(session)
+            assert counts["payment_idempotency"] >= 1
+            assert (
+                session.exec(
+                    select(PaymentIdempotency).where(
+                        PaymentIdempotency.idempotency_key == key
+                    )
+                ).first()
+                is None
+            )
+    finally:
+        _cleanup_payment_fixture(ctx)
+
+
+def test_concurrent_same_idempotency_key_returns_single_payment():
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+    key = f"concurrent-idem-{uuid4().hex[:8]}"
+    try:
+        barrier = Barrier(2)
+        with TestClient(app) as client:
+            def run_pay():
+                barrier.wait(timeout=5)
+                return client.post(
+                    "/api/payments/",
+                    headers={**ctx["headers"], "Idempotency-Key": key},
+                    json={
+                        "amount": 500,
+                        "fee_id": ctx["fee_id"],
+                        "student_id": ctx["student_id"],
+                    },
+                )
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(run_pay)
+                second = pool.submit(run_pay)
+                responses = [first.result(), second.result()]
+
+        assert [r.status_code for r in responses] == [200, 200]
+        assert responses[0].json()["id"] == responses[1].json()["id"]
+        with Session(engine) as session:
+            payments = session.exec(
+                select(Payment).where(Payment.fee_id == ctx["fee_id"])
+            ).all()
+            assert len(payments) == 1
+    finally:
+        _cleanup_payment_fixture(ctx)

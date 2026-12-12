@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from sqlmodel import Session, col, delete
 
 from app.models.email_otp import OTP
+from app.models.payment_idempotency import PaymentIdempotency
 from app.models.pending_registration import PendingRegistration
 from app.models.phone_otp import PhoneOTP
 from app.models.rate_limit import RateLimitEvent
@@ -28,6 +29,9 @@ def cleanup_expired_records(
         ),
         "rate_limit": delete(RateLimitEvent).where(
             col(RateLimitEvent.created_at) <= rate_limit_cutoff
+        ),
+        "payment_idempotency": delete(PaymentIdempotency).where(
+            col(PaymentIdempotency.expires_at) < cutoff
         ),
     }
 

@@ -1,7 +1,9 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import Column, DateTime, UniqueConstraint
 from sqlmodel import Field, SQLModel
+
+IDEMPOTENCY_TTL_HOURS = 24
 
 
 class PaymentIdempotency(SQLModel, table=True):
@@ -22,8 +24,14 @@ class PaymentIdempotency(SQLModel, table=True):
     idempotency_key: str = Field(max_length=128)
     fee_id: int = Field(foreign_key="feeobligation.id")
     amount: int
+    request_hash: str = Field(max_length=64)
     payment_id: int = Field(foreign_key="payment.id")
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
+    expires_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc)
+        + timedelta(hours=IDEMPOTENCY_TTL_HOURS),
+        sa_column=Column(DateTime(timezone=True), nullable=False, index=True),
     )

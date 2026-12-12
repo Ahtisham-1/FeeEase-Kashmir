@@ -1,4 +1,5 @@
-from datetime import datetime, timezone
+import hashlib
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
@@ -9,7 +10,7 @@ from app.database import SessionDep
 from app.models.fee import FeeObligation
 from app.models.pagination import PaginatedResponse, paginate_query
 from app.models.payment import Payment, PaymentCreate, PaymentResponse
-from app.models.payment_idempotency import PaymentIdempotency
+from app.models.payment_idempotency import IDEMPOTENCY_TTL_HOURS, PaymentIdempotency
 from app.models.student import StudentBlueprint
 from app.rate_limiter import (
     PAYMENT_IP_LIMIT,
@@ -25,6 +26,10 @@ router = APIRouter(
 )
 
 
+def _compute_payment_request_hash(fee_id: int, amount: int) -> str:
+    return hashlib.sha256(f"{fee_id}:{amount}".encode("utf-8")).hexdigest()
+
+
 def _resolve_existing_idempotency_payment(
     session: SessionDep,
     school_id: int,
@@ -32,8 +37,9 @@ def _resolve_existing_idempotency_payment(
     idempotency_key: str,
     fee_id: int,
     amount: int,
+    request_hash: str,
 ) -> Payment | None:
-    """Return a prior replayed Payment for a key or raise 409 on payload mismatch."""
+    """Return a prior replayed Payment for an active key or raise 409 on payload mismatch."""
     existing_idem = session.exec(
         select(PaymentIdempotency).where(
             PaymentIdempotency.school_id == school_id,
@@ -43,7 +49,18 @@ def _resolve_existing_idempotency_payment(
     ).first()
     if existing_idem is None:
         return None
-    if existing_idem.fee_id != fee_id or existing_idem.amount != amount:
+    expires_at = existing_idem.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if datetime.now(timezone.utc) >= expires_at:
+        session.delete(existing_idem)
+        session.flush()
+        return None
+    if (
+        existing_idem.request_hash != request_hash
+        or existing_idem.fee_id != fee_id
+        or existing_idem.amount != amount
+    ):
         raise HTTPException(
             409,
             detail="Idempotency key already used with different payment details",
@@ -79,7 +96,12 @@ def assign_payments(
         cleaned_idempotency_key = idempotency_key.strip()
         if not cleaned_idempotency_key:
             raise HTTPException(400, detail="Idempotency-Key cannot be empty")
+        if len(cleaned_idempotency_key) < 8:
+            raise HTTPException(
+                400, detail="Idempotency-Key must be at least 8 characters"
+            )
 
+    request_hash = _compute_payment_request_hash(payload.fee_id, payload.amount)
     if cleaned_idempotency_key is not None and current_user.school_id is not None:
         replayed_payment = _resolve_existing_idempotency_payment(
             session=session,
@@ -88,6 +110,7 @@ def assign_payments(
             idempotency_key=cleaned_idempotency_key,
             fee_id=payload.fee_id,
             amount=payload.amount,
+            request_hash=request_hash,
         )
         if replayed_payment is not None:
             return replayed_payment
@@ -126,6 +149,7 @@ def assign_payments(
             idempotency_key=cleaned_idempotency_key,
             fee_id=payment_db.id,
             amount=payload.amount,
+            request_hash=request_hash,
         )
         if replayed_payment is not None:
             return replayed_payment
@@ -179,7 +203,9 @@ def assign_payments(
                     idempotency_key=cleaned_idempotency_key,
                     fee_id=payment_db.id,
                     amount=payload.amount,
+                    request_hash=request_hash,
                     payment_id=payment.id,
+                    expires_at=paid_now + timedelta(hours=IDEMPOTENCY_TTL_HOURS),
                 )
             )
         session.commit()
@@ -195,6 +221,7 @@ def assign_payments(
                 idempotency_key=cleaned_idempotency_key,
                 fee_id=payment_db.id,
                 amount=payload.amount,
+                request_hash=request_hash,
             )
             if replayed_payment is not None:
                 return replayed_payment
