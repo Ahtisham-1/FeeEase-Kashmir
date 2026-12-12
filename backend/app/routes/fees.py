@@ -1,8 +1,15 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 
 from app.database import SessionDep
-from app.models.fee import AssignFeesPayload, FeeCreate, FeeObligation, FeeUpdate
+from app.models.fee import (
+    AssignFeesPayload,
+    FeeCreate,
+    FeeObligation,
+    FeeResponse,
+    FeeUpdate,
+)
 from app.models.pagination import PaginatedResponse, paginate_query
 from app.models.payment import Payment
 from app.models.student import StudentBlueprint
@@ -20,7 +27,7 @@ router = APIRouter(
 
 
 # -------- FEE OBLIGATION END POINTS ----------
-@router.post("/", response_model=FeeObligation, dependencies=[Depends(require_admin)])
+@router.post("/", response_model=FeeResponse, dependencies=[Depends(require_admin)])
 def create_fees(payload: FeeCreate, session: SessionDep, current_user: CurrentUser):
     if current_user.school_id is None:
         raise HTTPException(status_code=403, detail="Admin is not assigned to a school")
@@ -33,12 +40,19 @@ def create_fees(payload: FeeCreate, session: SessionDep, current_user: CurrentUs
     fee_data["fee_status"] = "pending"
     fee = FeeObligation(**fee_data, school_id=student.school_id)
     session.add(fee)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Fee already exists for this student, month, year, and type",
+        )
     session.refresh(fee)
     return fee
 
 
-@router.get("/", response_model=PaginatedResponse[FeeObligation])
+@router.get("/", response_model=PaginatedResponse[FeeResponse])
 def read_all_fees(
     session: SessionDep,
     current_user: CurrentUser,
@@ -76,7 +90,7 @@ def read_all_fees(
     return paginate_query(session, statement, page, limit)
 
 
-@router.get("/{fees_id}", response_model=FeeObligation)
+@router.get("/{fees_id}", response_model=FeeResponse)
 def read_one_fees(
     fees_id: int, session: SessionDep, current_user: CurrentUser
 ) -> FeeObligation:
@@ -97,7 +111,7 @@ def read_one_fees(
 
 
 @router.patch(
-    "/{fees_id}", response_model=FeeObligation, dependencies=[Depends(require_admin)]
+    "/{fees_id}", response_model=FeeResponse, dependencies=[Depends(require_admin)]
 )
 def update_fees(
     fees_id: int,
@@ -187,13 +201,20 @@ def assign_fees(
     ).all()
     if not students:
         raise HTTPException(status_code=404, detail="No students found in this class")
+
+    student_ids = [s.id for s in students if s.id is not None]
+    existing_fees = session.exec(
+        select(FeeObligation).where(
+            col(FeeObligation.student_id).in_(student_ids),
+            FeeObligation.school_id == current_user.school_id,
+            FeeObligation.academic_year == payload.academic_year,
+        )
+    ).all()
+    target_month_lower = target_month.lower()
+    if any(f.month.strip().lower() == target_month_lower for f in existing_fees):
+        raise HTTPException(409, detail="Fees already assigned for this class")
+
     for x in students:
-        for existing_fees in x.feeobligation:
-            if (
-                existing_fees.month.strip().lower() == target_month.lower()
-                and existing_fees.academic_year == payload.academic_year
-            ):
-                raise HTTPException(409, detail="Fees already assigned for this class")
         fee = FeeObligation(
             student_id=x.id,
             school_id=x.school_id,
@@ -209,6 +230,9 @@ def assign_fees(
     try:
         session.commit()
         return {"message": "Fees assigned successfully", "count": len(students)}
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(409, detail="Fees already assigned for this class")
     except Exception:
         session.rollback()
         raise HTTPException(

@@ -616,3 +616,147 @@ def test_concurrent_delete_fee_and_payment_cannot_delete_paid_fee():
                     session.delete(admin_row)
             session.commit()
         _cleanup_payment_fixture(ctx)
+
+
+def test_fee_and_payment_payloads_reject_unknown_extra_fields():
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+    suffix = uuid4().hex[:8]
+    admin_id: int | None = None
+    try:
+        with Session(engine) as session:
+            admin = User(
+                email=f"extra-forbid-admin-{suffix}@example.com",
+                hashed_password=hash_password("StrongPass1"),
+                role="admin",
+                school_id=ctx["school_id"],
+            )
+            session.add(admin)
+            session.commit()
+            session.refresh(admin)
+            assert admin.id is not None
+            admin_id = admin.id
+            admin_headers = {
+                "Authorization": f"Bearer {create_access_token({'sub': admin.email, 'role': 'admin'})}"
+            }
+
+        with TestClient(app) as client:
+            assert (
+                client.post(
+                    "/api/fees/",
+                    headers=admin_headers,
+                    json={
+                        "student_id": ctx["student_id"],
+                        "fee_amount": 500,
+                        "month": "April",
+                        "academic_year": 2026,
+                        "fee_type": "tuition",
+                        "unexpected_field": True,
+                    },
+                ).status_code
+                == 422
+            )
+            assert (
+                client.patch(
+                    f"/api/fees/{ctx['fee_id']}",
+                    headers=admin_headers,
+                    json={"fee_amount": 1100, "school_id": 999},
+                ).status_code
+                == 422
+            )
+            assert (
+                client.post(
+                    "/api/fees/assign",
+                    headers=admin_headers,
+                    json={
+                        "target_class": "Class 4",
+                        "target_month": "April",
+                        "assign_fees": 500,
+                        "academic_year": 2026,
+                        "school_id": 999,
+                    },
+                ).status_code
+                == 422
+            )
+            assert (
+                client.post(
+                    "/api/payments/",
+                    headers=ctx["headers"],
+                    json={
+                        "amount": 500,
+                        "fee_id": ctx["fee_id"],
+                        "student_id": ctx["student_id"],
+                        "extra_hack": 1,
+                    },
+                ).status_code
+                == 422
+            )
+    finally:
+        with Session(engine) as session:
+            if admin_id is not None:
+                admin_row = session.get(User, admin_id)
+                if admin_row is not None:
+                    session.delete(admin_row)
+            session.commit()
+        _cleanup_payment_fixture(ctx)
+
+
+def test_concurrent_assign_fees_does_not_duplicate_class_fees():
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+    suffix = uuid4().hex[:8]
+    admin_id: int | None = None
+    try:
+        with Session(engine) as session:
+            admin = User(
+                email=f"assign-race-admin-{suffix}@example.com",
+                hashed_password=hash_password("StrongPass1"),
+                role="admin",
+                school_id=ctx["school_id"],
+            )
+            session.add(admin)
+            session.commit()
+            session.refresh(admin)
+            assert admin.id is not None
+            admin_id = admin.id
+            admin_headers = {
+                "Authorization": f"Bearer {create_access_token({'sub': admin.email, 'role': 'admin'})}"
+            }
+
+        barrier = Barrier(2)
+        with TestClient(app) as client:
+            def run_assign():
+                barrier.wait(timeout=5)
+                return client.post(
+                    "/api/fees/assign",
+                    headers=admin_headers,
+                    json={
+                        "target_class": "Class 4",
+                        "target_month": "May",
+                        "assign_fees": 1200,
+                        "academic_year": 2026,
+                    },
+                )
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(run_assign)
+                second = pool.submit(run_assign)
+                responses = [first.result(), second.result()]
+
+        assert sorted(r.status_code for r in responses) == [200, 409]
+        with Session(engine) as session:
+            may_fees = session.exec(
+                select(FeeObligation).where(
+                    FeeObligation.student_id == ctx["student_id"],
+                    FeeObligation.month == "May",
+                    FeeObligation.academic_year == 2026,
+                )
+            ).all()
+            assert len(may_fees) == 1
+            assert may_fees[0].fee_amount == 1200
+    finally:
+        with Session(engine) as session:
+            if admin_id is not None:
+                admin_row = session.get(User, admin_id)
+                if admin_row is not None:
+                    session.delete(admin_row)
+            session.commit()
+        _cleanup_payment_fixture(ctx)

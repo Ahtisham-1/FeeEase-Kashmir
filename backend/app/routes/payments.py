@@ -8,7 +8,7 @@ from sqlmodel import col, select
 from app.database import SessionDep
 from app.models.fee import FeeObligation
 from app.models.pagination import PaginatedResponse, paginate_query
-from app.models.payment import Payment, PaymentCreate
+from app.models.payment import Payment, PaymentCreate, PaymentResponse
 from app.models.payment_idempotency import PaymentIdempotency
 from app.models.student import StudentBlueprint
 from app.security import CurrentUser, get_current_user
@@ -46,7 +46,7 @@ def _resolve_existing_idempotency_payment(
 
 
 # Payment Endpoints
-@router.post("/")
+@router.post("/", response_model=PaymentResponse)
 def assign_payments(
     payload: PaymentCreate,
     session: SessionDep,
@@ -176,7 +176,7 @@ def assign_payments(
         raise HTTPException(500, detail="Failed to pay fees due to database errors")
 
 
-@router.get("/", response_model=PaginatedResponse[Payment])
+@router.get("/", response_model=PaginatedResponse[PaymentResponse])
 def read_all_payments(
     session: SessionDep,
     current_user: CurrentUser,
@@ -209,7 +209,7 @@ def read_all_payments(
     return paginate_query(session, statement, page, limit)
 
 
-@router.get("/student/{student_id}", response_model=list[Payment])
+@router.get("/student/{student_id}", response_model=list[PaymentResponse])
 def read_student_payments(
     student_id: int, session: SessionDep, current_user: CurrentUser
 ):

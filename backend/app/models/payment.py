@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 
+from pydantic import ConfigDict
 from sqlalchemy import CheckConstraint, Column, DateTime
 from sqlmodel import Field, SQLModel
 
@@ -24,9 +25,22 @@ class Payment(SQLModel, table=True):
 
 
 class PaymentCreate(SQLModel):
+    model_config = ConfigDict(extra="forbid")
+
     amount: int = Field(gt=0)
     date_time: str | None = None
     fee_id: int
     # The route uses the fee's student and sets server-authoritative status/timestamp.
     student_id: int
     status: str | None = None
+
+
+class PaymentResponse(SQLModel):
+    id: int
+    amount: int
+    date_time: str
+    paid_at: datetime
+    fee_id: int
+    student_id: int
+    school_id: int
+    status: str

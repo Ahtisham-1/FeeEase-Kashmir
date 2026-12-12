@@ -1,4 +1,5 @@
-from sqlalchemy import CheckConstraint
+from pydantic import ConfigDict
+from sqlalchemy import CheckConstraint, UniqueConstraint
 from sqlmodel import SQLModel, Field, Relationship
 from typing import Literal, TYPE_CHECKING, Optional
 
@@ -10,6 +11,13 @@ if TYPE_CHECKING:
 class FeeObligation(SQLModel, table=True):
     __table_args__ = (
         CheckConstraint("fee_amount > 0", name="ck_feeobligation_fee_amount_positive"),
+        UniqueConstraint(
+            "student_id",
+            "month",
+            "academic_year",
+            "fee_type",
+            name="uq_fee_student_month_year_type",
+        ),
     )
 
     id: int | None = Field(default=None, primary_key=True)
@@ -25,6 +33,8 @@ class FeeObligation(SQLModel, table=True):
 
 # Client fields for creating a fee; the server gets school_id from the student.
 class FeeCreate(SQLModel):
+    model_config = ConfigDict(extra="forbid")
+
     student_id: int
     fee_amount: int = Field(gt=0)
     month: str
@@ -34,6 +44,8 @@ class FeeCreate(SQLModel):
 
 
 class FeeUpdate(SQLModel):
+    model_config = ConfigDict(extra="forbid")
+
     fee_amount: int | None = Field(default=None, gt=0)
     month: str | None = None
     academic_year: int | None = None
@@ -43,7 +55,20 @@ class FeeUpdate(SQLModel):
 
 # Assign fees class
 class AssignFeesPayload(SQLModel):
+    model_config = ConfigDict(extra="forbid")
+
     target_class: str
     target_month: str
     assign_fees: int = Field(gt=0)
     academic_year: int
+
+
+class FeeResponse(SQLModel):
+    id: int
+    student_id: int
+    school_id: int
+    fee_amount: int
+    month: str
+    academic_year: int
+    fee_type: str
+    fee_status: str
