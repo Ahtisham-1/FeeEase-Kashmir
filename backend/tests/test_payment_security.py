@@ -5,7 +5,7 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, select
+from sqlmodel import Session, col, delete, select
 
 from app.database import create_db_and_tables, engine
 from app.main import app
@@ -13,10 +13,30 @@ from app.models.fee import FeeObligation
 from app.models.parent import ParentBlueprint
 from app.models.payment import Payment
 from app.models.payment_idempotency import PaymentIdempotency
+from app.models.rate_limit import RateLimitEvent
 from app.models.school import School
 from app.models.student import StudentBlueprint
 from app.models.user import User
 from app.security import create_access_token, hash_password
+
+
+@pytest.fixture(autouse=True)
+def _reset_testclient_payment_rate_limit():
+    with Session(engine) as session:
+        session.exec(
+            delete(RateLimitEvent).where(
+                col(RateLimitEvent.ip_address) == "payment-ip:testclient"
+            )
+        )
+        session.commit()
+    yield
+    with Session(engine) as session:
+        session.exec(
+            delete(RateLimitEvent).where(
+                col(RateLimitEvent.ip_address) == "payment-ip:testclient"
+            )
+        )
+        session.commit()
 
 
 def _setup_parent_with_fee(fee_amount: int = 1000):
@@ -610,6 +630,11 @@ def test_concurrent_delete_fee_and_payment_cannot_delete_paid_fee():
         assert (pay_res.status_code, del_res.status_code) in {(200, 409), (404, 200)}
     finally:
         with Session(engine) as session:
+            for row in session.exec(
+                select(Payment).where(Payment.school_id == ctx["school_id"])
+            ).all():
+                session.delete(row)
+            session.flush()
             if admin_id is not None:
                 admin_row = session.get(User, admin_id)
                 if admin_row is not None:
@@ -692,6 +717,11 @@ def test_fee_and_payment_payloads_reject_unknown_extra_fields():
             )
     finally:
         with Session(engine) as session:
+            for row in session.exec(
+                select(Payment).where(Payment.school_id == ctx["school_id"])
+            ).all():
+                session.delete(row)
+            session.flush()
             if admin_id is not None:
                 admin_row = session.get(User, admin_id)
                 if admin_row is not None:
@@ -754,6 +784,11 @@ def test_concurrent_assign_fees_does_not_duplicate_class_fees():
             assert may_fees[0].fee_amount == 1200
     finally:
         with Session(engine) as session:
+            for row in session.exec(
+                select(Payment).where(Payment.school_id == ctx["school_id"])
+            ).all():
+                session.delete(row)
+            session.flush()
             if admin_id is not None:
                 admin_row = session.get(User, admin_id)
                 if admin_row is not None:
@@ -1046,5 +1081,126 @@ def test_concurrent_same_idempotency_key_returns_single_payment():
                 select(Payment).where(Payment.fee_id == ctx["fee_id"])
             ).all()
             assert len(payments) == 1
+    finally:
+        _cleanup_payment_fixture(ctx)
+
+
+def test_simulated_payment_kill_switch_blocks_parents_but_allows_admin_manual_receipt(
+    monkeypatch,
+):
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+    suffix = uuid4().hex[:8]
+    admin_id: int | None = None
+    try:
+        with Session(engine) as session:
+            admin = User(
+                email=f"manual-pay-admin-{suffix}@example.com",
+                hashed_password=hash_password("StrongPass1"),
+                role="admin",
+                school_id=ctx["school_id"],
+            )
+            session.add(admin)
+            session.commit()
+            session.refresh(admin)
+            assert admin.id is not None
+            admin_id = admin.id
+            admin_headers = {
+                "Authorization": f"Bearer {create_access_token({'sub': admin.email, 'role': 'admin'})}"
+            }
+
+        monkeypatch.setenv("ALLOW_SIMULATED_PAYMENTS", "false")
+        with TestClient(app) as client:
+            parent_blocked = client.post(
+                "/api/payments/",
+                headers=ctx["headers"],
+                json={
+                    "amount": 500,
+                    "fee_id": ctx["fee_id"],
+                    "student_id": ctx["student_id"],
+                },
+            )
+            assert parent_blocked.status_code == 403
+
+            admin_ok = client.post(
+                "/api/payments/",
+                headers=admin_headers,
+                json={
+                    "amount": 500,
+                    "fee_id": ctx["fee_id"],
+                    "student_id": ctx["student_id"],
+                },
+            )
+            assert admin_ok.status_code == 200
+            body = admin_ok.json()
+            assert body["payment_mode"] == "manual_cash_bank"
+            assert body["recorded_by_user_id"] == admin_id
+
+        monkeypatch.delenv("ALLOW_SIMULATED_PAYMENTS", raising=False)
+        monkeypatch.setenv("ENVIRONMENT", "production")
+        with TestClient(app) as client:
+            prod_blocked = client.post(
+                "/api/payments/",
+                headers=ctx["headers"],
+                json={
+                    "amount": 500,
+                    "fee_id": ctx["fee_id"],
+                    "student_id": ctx["student_id"],
+                },
+            )
+            assert prod_blocked.status_code == 403
+    finally:
+        with Session(engine) as session:
+            for row in session.exec(
+                select(Payment).where(Payment.school_id == ctx["school_id"])
+            ).all():
+                session.delete(row)
+            session.flush()
+            if admin_id is not None:
+                admin_row = session.get(User, admin_id)
+                if admin_row is not None:
+                    session.delete(admin_row)
+            session.commit()
+        _cleanup_payment_fixture(ctx)
+
+
+def test_duplicate_gateway_payment_id_is_rejected_by_db_unique_constraint():
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+    gw_payment_id = f"pay_test_{uuid4().hex[:10]}"
+    try:
+        with Session(engine) as session:
+            session.add(
+                Payment(
+                    amount=500,
+                    date_time="2026-12-12T00:00:00Z",
+                    fee_id=ctx["fee_id"],
+                    student_id=ctx["student_id"],
+                    school_id=ctx["school_id"],
+                    status="SUCCESS",
+                    payment_mode="gateway",
+                    gateway_provider="razorpay",
+                    gateway_order_id="order_1",
+                    gateway_payment_id=gw_payment_id,
+                )
+            )
+            session.commit()
+
+        with Session(engine) as session:
+            session.add(
+                Payment(
+                    amount=500,
+                    date_time="2026-12-12T00:00:01Z",
+                    fee_id=ctx["fee_id"],
+                    student_id=ctx["student_id"],
+                    school_id=ctx["school_id"],
+                    status="SUCCESS",
+                    payment_mode="gateway",
+                    gateway_provider="razorpay",
+                    gateway_order_id="order_1",
+                    gateway_payment_id=gw_payment_id,
+                )
+            )
+            with pytest.raises(IntegrityError):
+                session.commit()
+            session.rollback()
     finally:
         _cleanup_payment_fixture(ctx)

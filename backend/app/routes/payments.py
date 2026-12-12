@@ -1,4 +1,5 @@
 import hashlib
+import os
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
@@ -24,6 +25,15 @@ from app.services.fee_state import compute_fee_status
 router = APIRouter(
     prefix="/api/payments", tags=["Payments"], dependencies=[Depends(get_current_user)]
 )
+
+
+def allow_simulated_payments() -> bool:
+    """Return True only when simulated checkout is enabled (defaults False in production)."""
+    raw_flag = os.getenv("ALLOW_SIMULATED_PAYMENTS")
+    if raw_flag is not None and raw_flag.strip() != "":
+        return raw_flag.strip().lower() in {"1", "true", "yes", "on"}
+    env_name = (os.getenv("ENVIRONMENT") or os.getenv("APP_ENV") or "").strip().lower()
+    return env_name != "production"
 
 
 def _compute_payment_request_hash(fee_id: int, amount: int) -> str:
@@ -81,6 +91,12 @@ def assign_payments(
 ):
     if current_user.id is None:
         raise HTTPException(500, detail="Authenticated user has no database ID")
+
+    if current_user.role == "parent" and not allow_simulated_payments():
+        raise HTTPException(
+            status_code=403,
+            detail="Simulated payments are disabled",
+        )
 
     client_ip = get_client_ip(request)
     if check_rate_limit(
@@ -180,6 +196,7 @@ def assign_payments(
     if student.id is None:
         raise HTTPException(500, detail="Student record has no database ID")
     paid_now = datetime.now(timezone.utc)
+    payment_mode = "manual_cash_bank" if current_user.role == "admin" else "simulated"
     payment = Payment(
         amount=payload.amount,
         date_time=paid_now.isoformat(),
@@ -188,6 +205,8 @@ def assign_payments(
         student_id=student.id,
         school_id=payment_db.school_id,
         status="SUCCESS",
+        payment_mode=payment_mode,
+        recorded_by_user_id=current_user.id,
     )
     session.add(payment_db)
     session.add(payment)
