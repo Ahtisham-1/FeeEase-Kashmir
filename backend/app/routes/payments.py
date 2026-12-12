@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 
@@ -11,6 +11,12 @@ from app.models.pagination import PaginatedResponse, paginate_query
 from app.models.payment import Payment, PaymentCreate, PaymentResponse
 from app.models.payment_idempotency import PaymentIdempotency
 from app.models.student import StudentBlueprint
+from app.rate_limiter import (
+    PAYMENT_IP_LIMIT,
+    PAYMENT_USER_LIMIT,
+    check_rate_limit,
+    get_client_ip,
+)
 from app.security import CurrentUser, get_current_user
 from app.services.fee_state import compute_fee_status
 
@@ -51,6 +57,7 @@ def assign_payments(
     payload: PaymentCreate,
     session: SessionDep,
     current_user: CurrentUser,
+    request: Request,
     idempotency_key: Annotated[
         str | None, Header(alias="Idempotency-Key", max_length=128)
     ] = None,
@@ -58,11 +65,32 @@ def assign_payments(
     if current_user.id is None:
         raise HTTPException(500, detail="Authenticated user has no database ID")
 
+    client_ip = get_client_ip(request)
+    if check_rate_limit(
+        f"payment-user:{current_user.id}", limit=PAYMENT_USER_LIMIT
+    ) or check_rate_limit(f"payment-ip:{client_ip}", limit=PAYMENT_IP_LIMIT):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many payment requests. Please try again later.",
+        )
+
     cleaned_idempotency_key: str | None = None
     if idempotency_key is not None:
         cleaned_idempotency_key = idempotency_key.strip()
         if not cleaned_idempotency_key:
             raise HTTPException(400, detail="Idempotency-Key cannot be empty")
+
+    if cleaned_idempotency_key is not None and current_user.school_id is not None:
+        replayed_payment = _resolve_existing_idempotency_payment(
+            session=session,
+            school_id=current_user.school_id,
+            user_id=current_user.id,
+            idempotency_key=cleaned_idempotency_key,
+            fee_id=payload.fee_id,
+            amount=payload.amount,
+        )
+        if replayed_payment is not None:
+            return replayed_payment
 
     payment_db = session.exec(
         select(FeeObligation)

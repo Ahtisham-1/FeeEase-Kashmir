@@ -890,3 +890,53 @@ def test_payment_derives_student_from_fee_and_denies_unauthorized_actors():
             session.commit()
         _cleanup_payment_fixture(ctx)
         _cleanup_payment_fixture(other_ctx)
+
+
+def test_payment_endpoint_enforces_per_user_rate_limit(monkeypatch):
+    from app.models.rate_limit import RateLimitEvent
+    from app.rate_limiter import PAYMENT_USER_LIMIT
+    from app.routes import payments as payments_routes
+    from sqlmodel import col, delete
+
+    ctx = _setup_parent_with_fee(fee_amount=10000)
+    suffix = uuid4().hex[:8]
+    test_ip = f"198.51.100.{int(suffix[:2], 16) % 200 + 10}"
+    monkeypatch.setattr(payments_routes, "get_client_ip", lambda _req: test_ip)
+    try:
+        with TestClient(app) as client:
+            for _ in range(PAYMENT_USER_LIMIT):
+                res = client.post(
+                    "/api/payments/",
+                    headers=ctx["headers"],
+                    json={
+                        "amount": 1,
+                        "fee_id": ctx["fee_id"],
+                        "student_id": ctx["student_id"],
+                    },
+                )
+                assert res.status_code == 200
+
+            blocked = client.post(
+                "/api/payments/",
+                headers=ctx["headers"],
+                json={
+                    "amount": 1,
+                    "fee_id": ctx["fee_id"],
+                    "student_id": ctx["student_id"],
+                },
+            )
+            assert blocked.status_code == 429
+    finally:
+        with Session(engine) as session:
+            session.exec(
+                delete(RateLimitEvent).where(
+                    col(RateLimitEvent.ip_address).in_(
+                        [
+                            f"payment-user:{ctx['user_id']}",
+                            f"payment-ip:{test_ip}",
+                        ]
+                    )
+                )
+            )
+            session.commit()
+        _cleanup_payment_fixture(ctx)
