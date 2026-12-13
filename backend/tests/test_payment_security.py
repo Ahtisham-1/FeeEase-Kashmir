@@ -13,6 +13,7 @@ from app.models.fee import FeeObligation
 from app.models.parent import ParentBlueprint
 from app.models.payment import Payment
 from app.models.payment_idempotency import PaymentIdempotency
+from app.models.payment_order import PaymentOrder
 from app.models.rate_limit import RateLimitEvent
 from app.models.school import School
 from app.models.student import StudentBlueprint
@@ -110,6 +111,11 @@ def _cleanup_payment_fixture(ctx: dict) -> None:
             select(PaymentIdempotency).where(
                 PaymentIdempotency.school_id == ctx["school_id"]
             )
+        ).all():
+            session.delete(row)
+        session.flush()
+        for row in session.exec(
+            select(PaymentOrder).where(PaymentOrder.school_id == ctx["school_id"])
         ).all():
             session.delete(row)
         session.flush()
@@ -1202,5 +1208,127 @@ def test_duplicate_gateway_payment_id_is_rejected_by_db_unique_constraint():
             with pytest.raises(IntegrityError):
                 session.commit()
             session.rollback()
+    finally:
+        _cleanup_payment_fixture(ctx)
+
+
+def test_payment_order_two_tab_reuse_expiry_and_guards(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+    other_ctx = _setup_parent_with_fee(fee_amount=1000)
+    monkeypatch.setenv("ALLOW_SIMULATED_PAYMENTS", "false")
+    try:
+        with TestClient(app) as client:
+            # Extra field rejected (422) and cross-school parent denied (404)
+            assert (
+                client.post(
+                    "/api/payments/orders",
+                    headers=ctx["headers"],
+                    json={"fee_id": ctx["fee_id"], "school_id": 999},
+                ).status_code
+                == 422
+            )
+            assert (
+                client.post(
+                    "/api/payments/orders",
+                    headers=other_ctx["headers"],
+                    json={"fee_id": ctx["fee_id"]},
+                ).status_code
+                == 404
+            )
+            # Over-balance rejected (400)
+            assert (
+                client.post(
+                    "/api/payments/orders",
+                    headers=ctx["headers"],
+                    json={"fee_id": ctx["fee_id"], "amount": 1500},
+                ).status_code
+                == 400
+            )
+
+            # Tab 1 creates order even when simulated payments are disabled
+            tab1 = client.post(
+                "/api/payments/orders",
+                headers=ctx["headers"],
+                json={"fee_id": ctx["fee_id"]},
+            )
+            assert tab1.status_code == 200
+            order1 = tab1.json()
+            assert order1["expected_amount"] == 1000
+            assert order1["currency"] == "INR"
+            assert order1["status"] == "CREATED"
+            assert order1["gateway_order_id"] is not None
+
+            # Tab 2 with matching amount reuses the exact same active order
+            tab2 = client.post(
+                "/api/payments/orders",
+                headers=ctx["headers"],
+                json={"fee_id": ctx["fee_id"], "amount": 1000},
+            )
+            assert tab2.status_code == 200
+            assert tab2.json()["id"] == order1["id"]
+            assert tab2.json()["gateway_order_id"] == order1["gateway_order_id"]
+
+            # Active order with a different amount returns 409 Conflict
+            diff_amount = client.post(
+                "/api/payments/orders",
+                headers=ctx["headers"],
+                json={"fee_id": ctx["fee_id"], "amount": 400},
+            )
+            assert diff_amount.status_code == 409
+
+        # Expire active order and verify next checkout marks it EXPIRED and creates a fresh one
+        with Session(engine) as session:
+            saved_order = session.get(PaymentOrder, order1["id"])
+            assert saved_order is not None
+            saved_order.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+            session.add(saved_order)
+            session.commit()
+
+        with TestClient(app) as client:
+            renewed = client.post(
+                "/api/payments/orders",
+                headers=ctx["headers"],
+                json={"fee_id": ctx["fee_id"], "amount": 400},
+            )
+            assert renewed.status_code == 200
+            assert renewed.json()["id"] != order1["id"]
+            assert renewed.json()["expected_amount"] == 400
+
+        with Session(engine) as session:
+            old_row = session.get(PaymentOrder, order1["id"])
+            assert old_row is not None
+            assert old_row.status == "EXPIRED"
+    finally:
+        _cleanup_payment_fixture(ctx)
+        _cleanup_payment_fixture(other_ctx)
+
+
+def test_concurrent_payment_order_creation_creates_only_one_active_order():
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+    try:
+        barrier = Barrier(2)
+        with TestClient(app) as client:
+            def run_order():
+                barrier.wait(timeout=5)
+                return client.post(
+                    "/api/payments/orders",
+                    headers=ctx["headers"],
+                    json={"fee_id": ctx["fee_id"], "amount": 1000},
+                )
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(run_order)
+                second = pool.submit(run_order)
+                responses = [first.result(), second.result()]
+
+        assert [r.status_code for r in responses] == [200, 200]
+        assert responses[0].json()["id"] == responses[1].json()["id"]
+        with Session(engine) as session:
+            orders = session.exec(
+                select(PaymentOrder).where(PaymentOrder.fee_id == ctx["fee_id"])
+            ).all()
+            assert len(orders) == 1
     finally:
         _cleanup_payment_fixture(ctx)

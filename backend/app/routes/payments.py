@@ -2,6 +2,7 @@ import hashlib
 import os
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from sqlalchemy.exc import IntegrityError
@@ -12,7 +13,14 @@ from app.models.fee import FeeObligation
 from app.models.pagination import PaginatedResponse, paginate_query
 from app.models.payment import Payment, PaymentCreate, PaymentResponse
 from app.models.payment_idempotency import IDEMPOTENCY_TTL_HOURS, PaymentIdempotency
+from app.models.payment_order import (
+    PAYMENT_ORDER_TTL_MINUTES,
+    PaymentOrder,
+    PaymentOrderCreate,
+    PaymentOrderResponse,
+)
 from app.models.student import StudentBlueprint
+from app.models.user import User
 from app.rate_limiter import (
     PAYMENT_IP_LIMIT,
     PAYMENT_USER_LIMIT,
@@ -78,7 +86,147 @@ def _resolve_existing_idempotency_payment(
     return session.get(Payment, existing_idem.payment_id)
 
 
+def _enforce_payment_rate_limit(user_id: int, request: Request) -> None:
+    client_ip = get_client_ip(request)
+    if check_rate_limit(
+        f"payment-user:{user_id}", limit=PAYMENT_USER_LIMIT
+    ) or check_rate_limit(f"payment-ip:{client_ip}", limit=PAYMENT_IP_LIMIT):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many payment requests. Please try again later.",
+        )
+
+
+def _load_locked_fee_and_student(
+    fee_id: int, current_user: User, session: SessionDep
+) -> tuple[FeeObligation, StudentBlueprint]:
+    payment_db = session.exec(
+        select(FeeObligation)
+        .where(FeeObligation.id == fee_id)
+        .with_for_update()
+    ).first()
+    if not payment_db:
+        raise HTTPException(status_code=404, detail="Fee record not found")
+
+    student = session.get(StudentBlueprint, payment_db.student_id)
+    if (
+        not student
+        or payment_db.school_id != current_user.school_id
+        or student.school_id != current_user.school_id
+    ):
+        raise HTTPException(status_code=404, detail="Fee record not found")
+    if current_user.role not in {"admin", "parent"}:
+        raise HTTPException(403, detail="Forbidden")
+    if current_user.role == "parent" and (
+        current_user.parent_id is None or current_user.parent_id != student.parent_id
+    ):
+        raise HTTPException(403, detail="Forbidden")
+    if payment_db.id is None:
+        raise HTTPException(500, detail="Fee record has no database ID")
+    return payment_db, student
+
+
+def _compute_already_paid(session: SessionDep, fee_id: int) -> int:
+    existing_payments = session.exec(
+        select(Payment).where(
+            Payment.fee_id == fee_id,
+            Payment.status == "SUCCESS",
+        )
+    ).all()
+    return sum(p.amount for p in existing_payments)
+
+
 # Payment Endpoints
+@router.post("/orders", response_model=PaymentOrderResponse)
+def create_payment_order(
+    payload: PaymentOrderCreate,
+    session: SessionDep,
+    current_user: CurrentUser,
+    request: Request,
+):
+    if current_user.id is None:
+        raise HTTPException(500, detail="Authenticated user has no database ID")
+    _enforce_payment_rate_limit(current_user.id, request)
+
+    fee_db, _student = _load_locked_fee_and_student(
+        payload.fee_id, current_user, session
+    )
+    if fee_db.id is None:
+        raise HTTPException(500, detail="Fee record has no database ID")
+    if fee_db.fee_status == "paid":
+        raise HTTPException(status_code=409, detail="Fee has already paid")
+    if fee_db.fee_status == "cancelled":
+        raise HTTPException(status_code=409, detail="Cannot pay a cancelled fee")
+
+    already_paid = _compute_already_paid(session, fee_db.id)
+    remaining_due = fee_db.fee_amount - already_paid
+    if remaining_due <= 0:
+        raise HTTPException(status_code=409, detail="Fee has already paid")
+
+    order_amount = payload.amount if payload.amount is not None else remaining_due
+    if order_amount > remaining_due:
+        raise HTTPException(
+            400,
+            detail=f"payment of {order_amount} exceeds remaining balance of {remaining_due}",
+        )
+
+    now = datetime.now(timezone.utc)
+    active_orders = session.exec(
+        select(PaymentOrder).where(
+            PaymentOrder.fee_id == fee_db.id,
+            col(PaymentOrder.status).in_(["CREATED", "PENDING"]),
+        )
+    ).all()
+    for active_order in active_orders:
+        expires_at = active_order.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if now >= expires_at:
+            active_order.status = "EXPIRED"
+            session.add(active_order)
+            session.flush()
+            continue
+        if (
+            active_order.user_id == current_user.id
+            and active_order.expected_amount == order_amount
+            and active_order.gateway_provider == payload.gateway_provider
+        ):
+            session.commit()
+            session.refresh(active_order)
+            return active_order
+        raise HTTPException(
+            status_code=409,
+            detail="An active payment order already exists for this fee",
+        )
+
+    order = PaymentOrder(
+        school_id=fee_db.school_id,
+        fee_id=fee_db.id,
+        user_id=current_user.id,
+        expected_amount=order_amount,
+        currency="INR",
+        gateway_provider=payload.gateway_provider,
+        gateway_order_id=f"order_local_{uuid4().hex[:16]}",
+        status="CREATED",
+        created_at=now,
+        expires_at=now + timedelta(minutes=PAYMENT_ORDER_TTL_MINUTES),
+    )
+    session.add(order)
+    try:
+        session.commit()
+        session.refresh(order)
+        return order
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="An active payment order already exists for this fee",
+        )
+    except Exception:
+        session.rollback()
+        raise HTTPException(500, detail="Failed to create payment order")
+
+
 @router.post("/", response_model=PaymentResponse)
 def assign_payments(
     payload: PaymentCreate,
@@ -98,14 +246,7 @@ def assign_payments(
             detail="Simulated payments are disabled",
         )
 
-    client_ip = get_client_ip(request)
-    if check_rate_limit(
-        f"payment-user:{current_user.id}", limit=PAYMENT_USER_LIMIT
-    ) or check_rate_limit(f"payment-ip:{client_ip}", limit=PAYMENT_IP_LIMIT):
-        raise HTTPException(
-            status_code=429,
-            detail="Too many payment requests. Please try again later.",
-        )
+    _enforce_payment_rate_limit(current_user.id, request)
 
     cleaned_idempotency_key: str | None = None
     if idempotency_key is not None:
@@ -131,29 +272,9 @@ def assign_payments(
         if replayed_payment is not None:
             return replayed_payment
 
-    payment_db = session.exec(
-        select(FeeObligation)
-        .where(FeeObligation.id == payload.fee_id)
-        .with_for_update()
-    ).first()
-
-    if not payment_db:
-        raise HTTPException(status_code=404, detail="Fee record not found")
-
-    student = session.get(StudentBlueprint, payment_db.student_id)
-    if (
-        not student
-        or payment_db.school_id != current_user.school_id
-        or student.school_id != current_user.school_id
-    ):
-        raise HTTPException(status_code=404, detail="Fee record not found")
-    if current_user.role not in {"admin", "parent"}:
-        raise HTTPException(403, detail="Forbidden")
-    if current_user.role == "parent" and (
-        current_user.parent_id is None or current_user.parent_id != student.parent_id
-    ):
-        raise HTTPException(403, detail="Forbidden")
-
+    payment_db, student = _load_locked_fee_and_student(
+        payload.fee_id, current_user, session
+    )
     if payment_db.id is None:
         raise HTTPException(500, detail="Fee record has no database ID")
 
@@ -177,13 +298,7 @@ def assign_payments(
 
     if payload.amount <= 0:
         raise HTTPException(400, detail="The payment amount cannot be zero")
-    existing_payments = session.exec(
-        select(Payment).where(
-            Payment.fee_id == payload.fee_id,
-            Payment.status == "SUCCESS",
-        )
-    ).all()
-    already_paid = sum(p.amount for p in existing_payments)
+    already_paid = _compute_already_paid(session, payload.fee_id)
     remaining_due = payment_db.fee_amount - already_paid
     if payload.amount > remaining_due:
         raise HTTPException(
