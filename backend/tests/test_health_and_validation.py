@@ -8,6 +8,7 @@ from sqlmodel import Session, select
 
 from app.database import create_db_and_tables, engine, get_session
 from app.main import app
+from app.models.audit_log import AuditLog
 from app.models.email_otp import OTP
 from app.models.fee import AssignFeesPayload, FeeCreate, FeeObligation, FeeUpdate
 from app.models.parent import ParentBlueprint
@@ -632,6 +633,12 @@ def test_delete_student_and_fee_return_409_when_referenced():
             student_id = None
     finally:
         with Session(engine) as session:
+            if school_id is not None:
+                for row in session.exec(
+                    select(AuditLog).where(AuditLog.school_id == school_id)
+                ).all():
+                    session.delete(row)
+                session.flush()
             for model, row_id in (
                 (Payment, payment_id),
                 (FeeObligation, fee_id),
@@ -808,6 +815,12 @@ def test_blank_text_null_patch_and_assign_case_guards():
             assert null_fee_patch.json()["month"] == "January"
     finally:
         with Session(engine) as session:
+            if school_id is not None:
+                for row in session.exec(
+                    select(AuditLog).where(AuditLog.school_id == school_id)
+                ).all():
+                    session.delete(row)
+                session.flush()
             for model, row_id in (
                 (FeeObligation, fee_id),
                 (StudentBlueprint, student_id),

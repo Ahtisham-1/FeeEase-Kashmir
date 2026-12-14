@@ -11,6 +11,7 @@ from app.database import SessionDep
 from app.models.payment_order import PaymentOrder
 from app.models.school import School
 from app.models.webhook_event import WebhookEvent
+from app.services.audit import extract_request_id
 from app.services.payment_settlement import (
     record_failed_gateway_event,
     settle_gateway_payment,
@@ -200,6 +201,7 @@ async def receive_payment_webhook(
         currency=currency.strip().upper(),
         recorded_by_user_id=None,
         webhook_event=webhook_event,
+        request_id=extract_request_id(request),
     )
     return {
         "status": "ok",

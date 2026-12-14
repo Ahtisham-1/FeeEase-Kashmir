@@ -9,6 +9,7 @@ from sqlmodel import Session
 
 from app.cleanup import cleanup_expired_records
 from app.database import SessionDep, create_db_and_tables, engine
+from app.models.audit_log import AuditLog
 from app.models.payment_idempotency import PaymentIdempotency
 from app.models.payment_order import PaymentOrder
 from app.models.pending_registration import PendingRegistration

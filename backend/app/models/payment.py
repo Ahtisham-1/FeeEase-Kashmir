@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from typing import Literal
 
 from pydantic import ConfigDict
 from sqlalchemy import CheckConstraint, Column, DateTime, UniqueConstraint
@@ -38,13 +39,19 @@ class Payment(SQLModel, table=True):
 
 class PaymentCreate(SQLModel):
     model_config = ConfigDict(extra="forbid")
-
     amount: int = Field(gt=0)
     date_time: str | None = None
     fee_id: int
     # The route uses the fee's student and sets server-authoritative status/timestamp.
     student_id: int
     status: str | None = None
+
+
+class PaymentReverseCreate(SQLModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["REVERSED", "REFUNDED"] = "REVERSED"
+    reason: str = Field(min_length=3, max_length=500)
 
 
 class PaymentResponse(SQLModel):

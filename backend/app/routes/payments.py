@@ -16,7 +16,12 @@ from app.adapters.payment_gateway import (
 from app.database import SessionDep
 from app.models.fee import FeeObligation
 from app.models.pagination import PaginatedResponse, paginate_query
-from app.models.payment import Payment, PaymentCreate, PaymentResponse
+from app.models.payment import (
+    Payment,
+    PaymentCreate,
+    PaymentResponse,
+    PaymentReverseCreate,
+)
 from app.models.payment_idempotency import IDEMPOTENCY_TTL_HOURS, PaymentIdempotency
 from app.models.payment_order import (
     PAYMENT_ORDER_TTL_MINUTES,
@@ -33,7 +38,8 @@ from app.rate_limiter import (
     check_rate_limit,
     get_client_ip,
 )
-from app.security import CurrentUser, get_current_user
+from app.security import CurrentUser, get_current_user, require_admin, require_non_empty_text
+from app.services.audit import extract_request_id, record_audit_log
 from app.services.fee_state import compute_fee_status
 from app.services.payment_settlement import settle_gateway_payment
 
@@ -306,6 +312,7 @@ def verify_payment_order(
         captured_amount=snapshot.amount_inr,
         currency=snapshot.currency,
         recorded_by_user_id=current_user.id,
+        request_id=extract_request_id(request),
     )
     return payment
 
@@ -388,6 +395,7 @@ def assign_payments(
             400,
             detail=f"payment of {payload.amount} exceeds remaining balance of {remaining_due}",
         )
+    prior_fee_status = payment_db.fee_status
     payment_db.fee_status = compute_fee_status(
         already_paid + payload.amount, payment_db.fee_amount
     )
@@ -425,6 +433,26 @@ def assign_payments(
                     expires_at=paid_now + timedelta(hours=IDEMPOTENCY_TTL_HOURS),
                 )
             )
+        if payment.id is None or payment_db.id is None:
+            raise RuntimeError("Missing persisted Payment ID for audit log")
+        record_audit_log(
+            session,
+            school_id=payment_db.school_id,
+            actor_user_id=current_user.id,
+            action="payment.created",
+            entity_type="payment",
+            entity_id=payment.id,
+            before_data={"fee_status": prior_fee_status},
+            after_data={
+                "payment_id": payment.id,
+                "fee_id": payment_db.id,
+                "amount": payment.amount,
+                "status": payment.status,
+                "payment_mode": payment.payment_mode,
+                "fee_status": payment_db.fee_status,
+            },
+            request_id=extract_request_id(request),
+        )
         session.commit()
         session.refresh(payment)
         return payment
@@ -446,6 +474,103 @@ def assign_payments(
     except Exception:
         session.rollback()
         raise HTTPException(500, detail="Failed to pay fees due to database errors")
+
+
+@router.post(
+    "/{payment_id}/reverse",
+    response_model=PaymentResponse,
+    dependencies=[Depends(require_admin)],
+)
+def reverse_payment(
+    payment_id: int,
+    payload: PaymentReverseCreate,
+    session: SessionDep,
+    current_user: CurrentUser,
+    request: Request,
+):
+    if current_user.id is None or current_user.school_id is None:
+        raise HTTPException(403, detail="Admin is not assigned to a school")
+    reason = require_non_empty_text(payload.reason, "Reversal reason")
+
+    target_payment = session.get(Payment, payment_id)
+    if not target_payment or target_payment.school_id != current_user.school_id:
+        raise HTTPException(404, detail="Payment record not found")
+
+    # Lock top-down (FeeObligation -> PaymentOrder -> Payment) to match settlement order.
+    fee_db = session.exec(
+        select(FeeObligation)
+        .where(FeeObligation.id == target_payment.fee_id)
+        .with_for_update()
+    ).first()
+    if not fee_db or fee_db.school_id != current_user.school_id or fee_db.id is None:
+        raise HTTPException(404, detail="Fee record not found")
+
+    order_db = None
+    if target_payment.gateway_provider and target_payment.gateway_order_id:
+        order_db = session.exec(
+            select(PaymentOrder)
+            .where(
+                PaymentOrder.gateway_provider == target_payment.gateway_provider,
+                PaymentOrder.gateway_order_id == target_payment.gateway_order_id,
+            )
+            .with_for_update()
+        ).first()
+
+    payment_db = session.exec(
+        select(Payment).where(Payment.id == payment_id).with_for_update()
+    ).first()
+    if (
+        not payment_db
+        or payment_db.school_id != current_user.school_id
+        or payment_db.id is None
+    ):
+        raise HTTPException(404, detail="Payment record not found")
+
+    if payment_db.status in {"REVERSED", "REFUNDED"}:
+        raise HTTPException(409, detail="Payment has already been reversed")
+    if payment_db.status not in {"SUCCESS", "OVERPAYMENT_REFUND_NEEDED"}:
+        raise HTTPException(409, detail="Only settled payments can be reversed")
+
+    prior_payment_status = payment_db.status
+    prior_fee_status = fee_db.fee_status
+    payment_db.status = payload.status
+    session.add(payment_db)
+    session.flush()
+
+    if order_db is not None and order_db.status in {
+        "PAID",
+        "OVERPAYMENT_REFUND_NEEDED",
+    }:
+        order_db.status = payload.status
+        session.add(order_db)
+
+    if fee_db.fee_status != "cancelled":
+        remaining_paid = _compute_already_paid(session, fee_db.id)
+        fee_db.fee_status = compute_fee_status(remaining_paid, fee_db.fee_amount)
+        session.add(fee_db)
+
+    record_audit_log(
+        session,
+        school_id=payment_db.school_id,
+        actor_user_id=current_user.id,
+        action="payment.reversed",
+        entity_type="payment",
+        entity_id=payment_db.id,
+        before_data={
+            "status": prior_payment_status,
+            "fee_status": prior_fee_status,
+        },
+        after_data={
+            "status": payment_db.status,
+            "fee_status": fee_db.fee_status,
+            "amount": payment_db.amount,
+            "reason": reason,
+        },
+        request_id=extract_request_id(request),
+    )
+    session.commit()
+    session.refresh(payment_db)
+    return payment_db
 
 
 @router.get("/", response_model=PaginatedResponse[PaymentResponse])

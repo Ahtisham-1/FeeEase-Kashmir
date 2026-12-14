@@ -4,6 +4,7 @@ from app.models.fee import FeeObligation
 from app.models.payment import Payment
 from app.models.payment_order import PaymentOrder
 from app.models.webhook_event import WebhookEvent
+from app.services.audit import record_audit_log
 from app.services.fee_state import compute_fee_status
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
@@ -23,6 +24,7 @@ def settle_gateway_payment(
     currency: str,
     recorded_by_user_id: int | None = None,
     webhook_event: WebhookEvent | None = None,
+    request_id: str | None = None,
 ) -> tuple[Payment, bool]:
     """Idempotently settle a verified gateway capture using fixed lock order: FeeObligation -> PaymentOrder."""
     fee_db = session.exec(
@@ -55,11 +57,12 @@ def settle_gateway_payment(
             or existing_payment.fee_id != fee_db.id
         ):
             raise HTTPException(409, detail="Gateway payment ID belongs to another record")
-        target_order_status = (
-            "OVERPAYMENT_REFUND_NEEDED"
-            if existing_payment.status == "OVERPAYMENT_REFUND_NEEDED"
-            else "PAID"
-        )
+        if existing_payment.status == "OVERPAYMENT_REFUND_NEEDED":
+            target_order_status = "OVERPAYMENT_REFUND_NEEDED"
+        elif existing_payment.status in {"REVERSED", "REFUNDED"}:
+            target_order_status = existing_payment.status
+        else:
+            target_order_status = "PAID"
         if order_db.status != target_order_status:
             order_db.status = target_order_status
             session.add(order_db)
@@ -76,7 +79,7 @@ def settle_gateway_payment(
         raise HTTPException(
             400, detail="Captured gateway amount or currency does not match payment order"
         )
-    if order_db.status in {"PAID", "OVERPAYMENT_REFUND_NEEDED"}:
+    if order_db.status in {"PAID", "OVERPAYMENT_REFUND_NEEDED", "REVERSED", "REFUNDED"}:
         raise HTTPException(409, detail="Payment order is already settled")
 
     existing_payments = session.exec(
@@ -92,6 +95,8 @@ def settle_gateway_payment(
     )
 
     paid_now = datetime.now(timezone.utc)
+    prior_fee_status = fee_db.fee_status
+    prior_order_status = order_db.status
     if is_overpayment:
         # Preserve captured money for refund review without over-crediting the fee balance.
         order_db.status = "OVERPAYMENT_REFUND_NEEDED"
@@ -124,6 +129,38 @@ def settle_gateway_payment(
         _attach_webhook_event_if_missing(session, webhook_event)
 
     try:
+        session.flush()
+        if payment.id is None:
+            raise RuntimeError("Missing persisted Payment ID for audit log")
+        record_audit_log(
+            session,
+            school_id=fee_db.school_id,
+            actor_user_id=recorded_by_user_id,
+            action=(
+                "payment.webhook_settled"
+                if webhook_event is not None
+                else "payment.gateway_verified"
+            ),
+            entity_type="payment",
+            entity_id=payment.id,
+            before_data={
+                "fee_status": prior_fee_status,
+                "order_status": prior_order_status,
+            },
+            after_data={
+                "payment_id": payment.id,
+                "fee_id": fee_db.id,
+                "amount": payment.amount,
+                "status": payment.status,
+                "payment_mode": payment.payment_mode,
+                "fee_status": fee_db.fee_status,
+                "order_status": order_db.status,
+                "gateway_provider": gateway_provider,
+                "gateway_order_id": gateway_order_id,
+                "gateway_payment_id": gateway_payment_id,
+            },
+            request_id=request_id,
+        )
         session.commit()
         session.refresh(payment)
         return payment, True

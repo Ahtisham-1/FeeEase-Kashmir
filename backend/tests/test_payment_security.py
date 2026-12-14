@@ -9,6 +9,7 @@ from sqlmodel import Session, col, delete, select
 
 from app.database import create_db_and_tables, engine
 from app.main import app
+from app.models.audit_log import AuditLog
 from app.models.fee import FeeObligation
 from app.models.parent import ParentBlueprint
 from app.models.payment import Payment
@@ -108,6 +109,11 @@ def _setup_parent_with_fee(fee_amount: int = 1000):
 
 def _cleanup_payment_fixture(ctx: dict) -> None:
     with Session(engine) as session:
+        for row in session.exec(
+            select(AuditLog).where(AuditLog.school_id == ctx["school_id"])
+        ).all():
+            session.delete(row)
+        session.flush()
         for row in session.exec(
             select(WebhookEvent).where(WebhookEvent.school_id == ctx["school_id"])
         ).all():
@@ -578,6 +584,11 @@ def test_fee_state_machine_partial_paid_cancelled_and_admin_patch_guards():
             )
     finally:
         with Session(engine) as session:
+            for row in session.exec(
+                select(AuditLog).where(AuditLog.school_id == ctx["school_id"])
+            ).all():
+                session.delete(row)
+            session.flush()
             for fid in extra_fee_ids:
                 fee = session.get(FeeObligation, fid)
                 if fee is not None:
@@ -642,6 +653,11 @@ def test_concurrent_delete_fee_and_payment_cannot_delete_paid_fee():
         assert (pay_res.status_code, del_res.status_code) in {(200, 409), (404, 200)}
     finally:
         with Session(engine) as session:
+            for row in session.exec(
+                select(AuditLog).where(AuditLog.school_id == ctx["school_id"])
+            ).all():
+                session.delete(row)
+            session.flush()
             for row in session.exec(
                 select(Payment).where(Payment.school_id == ctx["school_id"])
             ).all():
@@ -730,6 +746,11 @@ def test_fee_and_payment_payloads_reject_unknown_extra_fields():
     finally:
         with Session(engine) as session:
             for row in session.exec(
+                select(AuditLog).where(AuditLog.school_id == ctx["school_id"])
+            ).all():
+                session.delete(row)
+            session.flush()
+            for row in session.exec(
                 select(Payment).where(Payment.school_id == ctx["school_id"])
             ).all():
                 session.delete(row)
@@ -796,6 +817,11 @@ def test_concurrent_assign_fees_does_not_duplicate_class_fees():
             assert may_fees[0].fee_amount == 1200
     finally:
         with Session(engine) as session:
+            for row in session.exec(
+                select(AuditLog).where(AuditLog.school_id == ctx["school_id"])
+            ).all():
+                session.delete(row)
+            session.flush()
             for row in session.exec(
                 select(Payment).where(Payment.school_id == ctx["school_id"])
             ).all():
@@ -1162,6 +1188,11 @@ def test_simulated_payment_kill_switch_blocks_parents_but_allows_admin_manual_re
             assert prod_blocked.status_code == 403
     finally:
         with Session(engine) as session:
+            for row in session.exec(
+                select(AuditLog).where(AuditLog.school_id == ctx["school_id"])
+            ).all():
+                session.delete(row)
+            session.flush()
             for row in session.exec(
                 select(Payment).where(Payment.school_id == ctx["school_id"])
             ).all():
@@ -1922,3 +1953,262 @@ def test_reconcile_stuck_orders_settles_captured_and_expires_unpaid(monkeypatch)
     finally:
         _cleanup_payment_fixture(ctx_captured)
         _cleanup_payment_fixture(ctx_unpaid)
+
+
+def test_audit_log_and_admin_payment_reversal_recalculates_fee_status():
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+    other_ctx = _setup_parent_with_fee(fee_amount=1000)
+    suffix = uuid4().hex[:8]
+    try:
+        with Session(engine) as session:
+            admin = User(
+                email=f"audit-admin-{suffix}@example.com",
+                hashed_password=hash_password("StrongPass1"),
+                role="admin",
+                school_id=ctx["school_id"],
+            )
+            other_admin = User(
+                email=f"audit-other-admin-{suffix}@example.com",
+                hashed_password=hash_password("StrongPass1"),
+                role="admin",
+                school_id=other_ctx["school_id"],
+            )
+            session.add_all([admin, other_admin])
+            session.commit()
+            admin_email = admin.email
+            other_admin_email = other_admin.email
+
+        admin_token = create_access_token({"sub": admin_email, "role": "admin"})
+        other_admin_token = create_access_token(
+            {"sub": other_admin_email, "role": "admin"}
+        )
+        admin_headers = {"Authorization": f"Bearer {admin_token}"}
+        other_admin_headers = {"Authorization": f"Bearer {other_admin_token}"}
+
+        with TestClient(app) as client:
+            # Two partial payments (400 + 600) bring fee to paid
+            p1_res = client.post(
+                "/api/payments/",
+                headers={**admin_headers, "X-Request-ID": "req-pay-1"},
+                json={
+                    "amount": 400,
+                    "fee_id": ctx["fee_id"],
+                    "student_id": ctx["student_id"],
+                },
+            )
+            p2_res = client.post(
+                "/api/payments/",
+                headers={**admin_headers, "X-Request-ID": "req-pay-2"},
+                json={
+                    "amount": 600,
+                    "fee_id": ctx["fee_id"],
+                    "student_id": ctx["student_id"],
+                },
+            )
+            assert p1_res.status_code == 200 and p2_res.status_code == 200
+            p1_id = p1_res.json()["id"]
+            p2_id = p2_res.json()["id"]
+
+            # Parent denied reversal (403) and cross-school admin denied (404)
+            assert (
+                client.post(
+                    f"/api/payments/{p2_id}/reverse",
+                    headers=ctx["headers"],
+                    json={"reason": "Parent should not reverse"},
+                ).status_code
+                == 403
+            )
+            assert (
+                client.post(
+                    f"/api/payments/{p2_id}/reverse",
+                    headers=other_admin_headers,
+                    json={"reason": "Cross school attempt"},
+                ).status_code
+                == 404
+            )
+
+            # Same-school admin reverses ₹600 -> fee_status moves paid -> partially_paid
+            rev2 = client.post(
+                f"/api/payments/{p2_id}/reverse",
+                headers={**admin_headers, "X-Request-ID": "req-rev-2"},
+                json={"status": "REVERSED", "reason": "Cheque bounced"},
+            )
+            assert rev2.status_code == 200
+            assert rev2.json()["status"] == "REVERSED"
+
+            # Reversing same payment again is rejected (409)
+            assert (
+                client.post(
+                    f"/api/payments/{p2_id}/reverse",
+                    headers=admin_headers,
+                    json={"reason": "Duplicate reversal"},
+                ).status_code
+                == 409
+            )
+
+            with Session(engine) as session:
+                fee = session.get(FeeObligation, ctx["fee_id"])
+                assert fee is not None and fee.fee_status == "partially_paid"
+
+            # Same-school admin reverses remaining ₹400 -> fee_status moves partially_paid -> pending
+            rev1 = client.post(
+                f"/api/payments/{p1_id}/reverse",
+                headers=admin_headers,
+                json={"status": "REFUNDED", "reason": "Duplicate cash receipt"},
+            )
+            assert rev1.status_code == 200
+            assert rev1.json()["status"] == "REFUNDED"
+
+            # Admin fee PATCH writes fee.updated audit log
+            patch_res = client.patch(
+                f"/api/fees/{ctx['fee_id']}",
+                headers={**admin_headers, "X-Request-ID": "req-fee-patch"},
+                json={"fee_amount": 1200},
+            )
+            assert patch_res.status_code == 200
+
+        with Session(engine) as session:
+            fee = session.get(FeeObligation, ctx["fee_id"])
+            assert fee is not None
+            assert fee.fee_status == "pending"
+            assert fee.fee_amount == 1200
+
+            logs = session.exec(
+                select(AuditLog)
+                .where(AuditLog.school_id == ctx["school_id"])
+                .order_by(col(AuditLog.id))
+            ).all()
+            actions = [log.action for log in logs]
+            assert actions == [
+                "payment.created",
+                "payment.created",
+                "payment.reversed",
+                "payment.reversed",
+                "fee.updated",
+            ]
+            assert logs[0].request_id == "req-pay-1"
+            assert logs[2].after_json is not None
+            assert logs[2].after_json["reason"] == "Cheque bounced"
+            assert logs[4].before_json is not None
+            assert logs[4].after_json is not None
+            assert logs[4].before_json["fee_amount"] == 1000
+            assert logs[4].after_json["fee_amount"] == 1200
+    finally:
+        _cleanup_payment_fixture(ctx)
+        _cleanup_payment_fixture(other_ctx)
+
+
+def test_reversed_gateway_order_blocks_new_settlement_and_preserves_status_on_replay(
+    monkeypatch,
+):
+    from datetime import datetime, timezone
+    import json
+    from app.adapters.payment_gateway import GatewayPaymentSnapshot
+
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+    suffix = uuid4().hex[:8]
+    secret = f"whsec_rev_{suffix}"
+    gw_pay_1 = f"pay_rev1_{suffix}"
+    gw_pay_2 = f"pay_rev2_{suffix}"
+    try:
+        with Session(engine) as session:
+            school = session.get(School, ctx["school_id"])
+            assert school is not None
+            school.webhook_secret = secret
+            session.add(school)
+            admin = User(
+                email=f"rev-gw-admin-{suffix}@example.com",
+                hashed_password=hash_password("StrongPass1"),
+                role="admin",
+                school_id=ctx["school_id"],
+            )
+            session.add(admin)
+            session.commit()
+            admin_email = admin.email
+
+        admin_headers = {
+            "Authorization": f"Bearer {create_access_token({'sub': admin_email, 'role': 'admin'})}"
+        }
+        with TestClient(app) as client:
+            order_res = client.post(
+                "/api/payments/orders",
+                headers=ctx["headers"],
+                json={"fee_id": ctx["fee_id"]},
+            )
+            assert order_res.status_code == 200
+            order_id = order_res.json()["id"]
+            gw_order_id = order_res.json()["gateway_order_id"]
+
+            def build_webhook(pay_id: str, evt_id: str):
+                raw = json.dumps(
+                    {
+                        "event": "payment.captured",
+                        "created_at": int(datetime.now(timezone.utc).timestamp()),
+                        "payload": {
+                            "payment": {
+                                "entity": {
+                                    "id": pay_id,
+                                    "order_id": gw_order_id,
+                                    "amount": 100000,
+                                    "currency": "INR",
+                                    "status": "captured",
+                                }
+                            }
+                        },
+                    }
+                ).encode("utf-8")
+                return raw, {
+                    "X-Razorpay-Signature": _sign_razorpay_webhook(raw, secret),
+                    "X-Razorpay-Event-Id": evt_id,
+                }
+
+            raw1, hdr1 = build_webhook(gw_pay_1, f"evt_1_{suffix}")
+            settle_res = client.post(
+                f"/api/webhooks/razorpay/{ctx['school_id']}", content=raw1, headers=hdr1
+            )
+            assert settle_res.status_code == 200
+            payment_id = settle_res.json()["payment_id"]
+
+            rev_res = client.post(
+                f"/api/payments/{payment_id}/reverse",
+                headers=admin_headers,
+                json={"status": "REVERSED", "reason": "Bank chargeback"},
+            )
+            assert rev_res.status_code == 200
+
+            # Replaying the reversed gateway_payment_id under a new event_id must NOT flip order back to PAID
+            raw1_replay, hdr1_replay = build_webhook(gw_pay_1, f"evt_1r_{suffix}")
+            replay_res = client.post(
+                f"/api/webhooks/razorpay/{ctx['school_id']}",
+                content=raw1_replay,
+                headers=hdr1_replay,
+            )
+            assert replay_res.status_code == 200
+            assert replay_res.json()["duplicate"] is True
+
+            # Attempting to settle a different gateway_payment_id onto the REVERSED order must fail (409)
+            monkeypatch.setattr(
+                "app.routes.payments.fetch_gateway_payment",
+                lambda provider, pid: GatewayPaymentSnapshot(
+                    gateway_provider=provider,
+                    gateway_order_id=gw_order_id,
+                    gateway_payment_id=pid,
+                    amount_inr=1000,
+                    currency="INR",
+                    status="captured",
+                ),
+            )
+            conflicting = client.post(
+                f"/api/payments/orders/{order_id}/verify",
+                headers=ctx["headers"],
+                json={"gateway_payment_id": gw_pay_2},
+            )
+            assert conflicting.status_code == 409
+
+        with Session(engine) as session:
+            order = session.get(PaymentOrder, order_id)
+            fee = session.get(FeeObligation, ctx["fee_id"])
+            assert order is not None and order.status == "REVERSED"
+            assert fee is not None and fee.fee_status == "pending"
+    finally:
+        _cleanup_payment_fixture(ctx)

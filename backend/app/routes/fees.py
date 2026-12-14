@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 
@@ -19,6 +19,7 @@ from app.security import (
     require_admin,
     require_non_empty_text,
 )
+from app.services.audit import extract_request_id, record_audit_log
 from app.services.fee_state import FeeStatus, validate_fee_patch
 
 router = APIRouter(
@@ -122,6 +123,7 @@ def update_fees(
     feeobligation: FeeUpdate,
     session: SessionDep,
     current_user: CurrentUser,
+    request: Request,
 ):
     fee_db = session.exec(
         select(FeeObligation)
@@ -154,8 +156,33 @@ def update_fees(
     fee_data["fee_amount"] = next_amount
     fee_data["fee_status"] = next_status
 
+    before_snapshot = {
+        "fee_amount": fee_db.fee_amount,
+        "fee_status": fee_db.fee_status,
+        "month": fee_db.month,
+        "academic_year": fee_db.academic_year,
+        "fee_type": fee_db.fee_type,
+    }
     fee_db.sqlmodel_update(fee_data)
     session.add(fee_db)
+    if fee_db.id is not None:
+        record_audit_log(
+            session,
+            school_id=fee_db.school_id,
+            actor_user_id=current_user.id,
+            action="fee.updated",
+            entity_type="fee_obligation",
+            entity_id=fee_db.id,
+            before_data=before_snapshot,
+            after_data={
+                "fee_amount": fee_db.fee_amount,
+                "fee_status": fee_db.fee_status,
+                "month": fee_db.month,
+                "academic_year": fee_db.academic_year,
+                "fee_type": fee_db.fee_type,
+            },
+            request_id=extract_request_id(request),
+        )
     session.commit()
     session.refresh(fee_db)
     return fee_db

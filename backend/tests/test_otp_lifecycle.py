@@ -7,10 +7,13 @@ from app.database import engine
 
 # Import the FastAPI app instance so the test client can talk to it
 from app.main import app
+from app.models.audit_log import AuditLog
 from app.models.email_otp import OTP
 from app.models.fee import FeeObligation
 from app.models.parent import ParentBlueprint
 from app.models.payment import Payment
+from app.models.payment_idempotency import PaymentIdempotency
+from app.models.payment_order import PaymentOrder
 from app.models.pending_registration import PendingRegistration
 from app.models.phone_otp import PhoneOTP
 from app.models.rate_limit import RateLimitEvent
@@ -20,6 +23,7 @@ from app.models.revoked_token import RevokedToken
 from app.models.school import School
 from app.models.student import StudentBlueprint
 from app.models.user import User
+from app.models.webhook_event import WebhookEvent
 from fastapi.testclient import TestClient
 
 # Import SQLModel tools for database queries
@@ -37,6 +41,10 @@ def test_full_parent_registration_to_payment_flow(monkeypatch):
     def cleanup():
         with Session(engine) as session:
             for model in [
+                AuditLog,
+                WebhookEvent,
+                PaymentIdempotency,
+                PaymentOrder,
                 Payment,
                 FeeObligation,
                 StudentBlueprint,
