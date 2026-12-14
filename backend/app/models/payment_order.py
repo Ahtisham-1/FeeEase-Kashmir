@@ -57,6 +57,13 @@ class PaymentOrderCreate(SQLModel):
     gateway_provider: Literal["razorpay"] = "razorpay"
 
 
+class PaymentOrderVerifyCreate(SQLModel):
+    model_config = ConfigDict(extra="forbid")
+
+    gateway_payment_id: str = Field(min_length=1, max_length=128)
+    gateway_signature: str | None = Field(default=None, min_length=1, max_length=256)
+
+
 class PaymentOrderResponse(SQLModel):
     id: int
     school_id: int

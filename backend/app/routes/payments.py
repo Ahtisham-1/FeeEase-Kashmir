@@ -8,6 +8,11 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 
+from app.adapters.payment_gateway import (
+    fetch_gateway_payment,
+    get_razorpay_credentials,
+    verify_checkout_signature,
+)
 from app.database import SessionDep
 from app.models.fee import FeeObligation
 from app.models.pagination import PaginatedResponse, paginate_query
@@ -18,6 +23,7 @@ from app.models.payment_order import (
     PaymentOrder,
     PaymentOrderCreate,
     PaymentOrderResponse,
+    PaymentOrderVerifyCreate,
 )
 from app.models.student import StudentBlueprint
 from app.models.user import User
@@ -29,6 +35,7 @@ from app.rate_limiter import (
 )
 from app.security import CurrentUser, get_current_user
 from app.services.fee_state import compute_fee_status
+from app.services.payment_settlement import settle_gateway_payment
 
 router = APIRouter(
     prefix="/api/payments", tags=["Payments"], dependencies=[Depends(get_current_user)]
@@ -225,6 +232,82 @@ def create_payment_order(
     except Exception:
         session.rollback()
         raise HTTPException(500, detail="Failed to create payment order")
+
+
+@router.post("/orders/{order_id}/verify", response_model=PaymentResponse)
+def verify_payment_order(
+    order_id: int,
+    payload: PaymentOrderVerifyCreate,
+    session: SessionDep,
+    current_user: CurrentUser,
+    request: Request,
+):
+    if current_user.id is None:
+        raise HTTPException(500, detail="Authenticated user has no database ID")
+    _enforce_payment_rate_limit(current_user.id, request)
+
+    order = session.get(PaymentOrder, order_id)
+    if not order or order.school_id != current_user.school_id:
+        raise HTTPException(404, detail="Payment order not found")
+    fee_db = session.get(FeeObligation, order.fee_id)
+    student = session.get(StudentBlueprint, fee_db.student_id) if fee_db else None
+    if (
+        not fee_db
+        or not student
+        or fee_db.school_id != current_user.school_id
+        or student.school_id != current_user.school_id
+    ):
+        raise HTTPException(404, detail="Payment order not found")
+    if current_user.role not in {"admin", "parent"}:
+        raise HTTPException(403, detail="Forbidden")
+    if current_user.role == "parent" and (
+        current_user.parent_id is None or current_user.parent_id != student.parent_id
+    ):
+        raise HTTPException(403, detail="Forbidden")
+    if not order.gateway_order_id or order.id is None or fee_db.id is None:
+        raise HTTPException(400, detail="Payment order has no gateway order ID")
+
+    if payload.gateway_signature is not None:
+        _, key_secret = get_razorpay_credentials()
+        if not verify_checkout_signature(
+            order.gateway_order_id,
+            payload.gateway_payment_id.strip(),
+            payload.gateway_signature.strip(),
+            key_secret,
+        ):
+            raise HTTPException(401, detail="Invalid payment signature")
+
+    school_id = order.school_id
+    fee_id = fee_db.id
+    payment_order_id = order.id
+    gateway_provider = order.gateway_provider
+    gateway_order_id = order.gateway_order_id
+    gateway_payment_id = payload.gateway_payment_id.strip()
+    if not gateway_payment_id:
+        raise HTTPException(400, detail="gateway_payment_id cannot be empty")
+
+    # Release the read snapshot before making an external gateway network call.
+    session.rollback()
+
+    snapshot = fetch_gateway_payment(gateway_provider, gateway_payment_id)
+    if snapshot.status != "captured":
+        raise HTTPException(400, detail="Gateway payment is not captured")
+    if snapshot.gateway_order_id != gateway_order_id:
+        raise HTTPException(400, detail="Gateway payment does not match this order")
+
+    payment, _ = settle_gateway_payment(
+        session=session,
+        school_id=school_id,
+        fee_id=fee_id,
+        payment_order_id=payment_order_id,
+        gateway_provider=gateway_provider,
+        gateway_order_id=gateway_order_id,
+        gateway_payment_id=snapshot.gateway_payment_id,
+        captured_amount=snapshot.amount_inr,
+        currency=snapshot.currency,
+        recorded_by_user_id=current_user.id,
+    )
+    return payment
 
 
 @router.post("/", response_model=PaymentResponse)

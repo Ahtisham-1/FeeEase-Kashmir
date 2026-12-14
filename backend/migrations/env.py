@@ -33,6 +33,7 @@ from app.models.revoked_token import RevokedToken
 from app.models.school import School
 from app.models.student import StudentBlueprint
 from app.models.user import User
+from app.models.webhook_event import WebhookEvent
 from dotenv import load_dotenv
 
 load_dotenv()

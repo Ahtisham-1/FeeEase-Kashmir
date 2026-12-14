@@ -18,6 +18,7 @@ from app.models.rate_limit import RateLimitEvent
 from app.models.school import School
 from app.models.student import StudentBlueprint
 from app.models.user import User
+from app.models.webhook_event import WebhookEvent
 from app.security import create_access_token, hash_password
 
 
@@ -107,6 +108,11 @@ def _setup_parent_with_fee(fee_amount: int = 1000):
 
 def _cleanup_payment_fixture(ctx: dict) -> None:
     with Session(engine) as session:
+        for row in session.exec(
+            select(WebhookEvent).where(WebhookEvent.school_id == ctx["school_id"])
+        ).all():
+            session.delete(row)
+        session.flush()
         for row in session.exec(
             select(PaymentIdempotency).where(
                 PaymentIdempotency.school_id == ctx["school_id"]
@@ -1332,3 +1338,302 @@ def test_concurrent_payment_order_creation_creates_only_one_active_order():
             assert len(orders) == 1
     finally:
         _cleanup_payment_fixture(ctx)
+
+
+def _sign_razorpay_webhook(raw_body: bytes, secret: str) -> str:
+    import hashlib
+    import hmac
+
+    return hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+
+
+def test_webhook_security_guards_and_idempotent_replay():
+    from datetime import datetime, timezone
+    import json
+
+    ctx_a = _setup_parent_with_fee(fee_amount=1000)
+    ctx_b = _setup_parent_with_fee(fee_amount=1000)
+    secret_a = f"whsec_a_{uuid4().hex[:8]}"
+    secret_b = f"whsec_b_{uuid4().hex[:8]}"
+    try:
+        with Session(engine) as session:
+            school_a = session.get(School, ctx_a["school_id"])
+            school_b = session.get(School, ctx_b["school_id"])
+            assert school_a is not None and school_b is not None
+            school_a.webhook_secret = secret_a
+            school_b.webhook_secret = secret_b
+            session.add_all([school_a, school_b])
+            session.commit()
+
+        with TestClient(app) as client:
+            order_res = client.post(
+                "/api/payments/orders",
+                headers=ctx_a["headers"],
+                json={"fee_id": ctx_a["fee_id"]},
+            )
+            assert order_res.status_code == 200
+            gateway_order_id = order_res.json()["gateway_order_id"]
+
+            now_ts = int(datetime.now(timezone.utc).timestamp())
+            body_obj = {
+                "event": "payment.captured",
+                "created_at": now_ts,
+                "payload": {
+                    "payment": {
+                        "entity": {
+                            "id": f"pay_{uuid4().hex[:12]}",
+                            "order_id": gateway_order_id,
+                            "amount": 100000,
+                            "currency": "INR",
+                            "status": "captured",
+                        }
+                    }
+                },
+            }
+            raw_body = json.dumps(body_obj, separators=(",", ":")).encode("utf-8")
+            sig_a = _sign_razorpay_webhook(raw_body, secret_a)
+            event_id = f"evt_{uuid4().hex[:12]}"
+
+            # Oversized payload (> 1 MB) returns 413
+            oversized = client.post(
+                f"/api/webhooks/razorpay/{ctx_a['school_id']}",
+                content=b"x" * (1_048_576 + 10),
+                headers={"X-Razorpay-Signature": sig_a, "X-Razorpay-Event-Id": event_id},
+            )
+            assert oversized.status_code == 413
+
+            # Missing or tampered signature returns 401
+            assert (
+                client.post(
+                    f"/api/webhooks/razorpay/{ctx_a['school_id']}",
+                    content=raw_body,
+                    headers={"X-Razorpay-Signature": "bad_sig", "X-Razorpay-Event-Id": event_id},
+                ).status_code
+                == 401
+            )
+
+            # Stale timestamp (> 5 min old) even with valid HMAC returns 401
+            stale_body = json.dumps({**body_obj, "created_at": now_ts - 360}).encode("utf-8")
+            stale_res = client.post(
+                f"/api/webhooks/razorpay/{ctx_a['school_id']}",
+                content=stale_body,
+                headers={
+                    "X-Razorpay-Signature": _sign_razorpay_webhook(stale_body, secret_a),
+                    "X-Razorpay-Event-Id": f"evt_stale_{uuid4().hex[:6]}",
+                },
+            )
+            assert stale_res.status_code == 401
+
+            # School B cannot settle School A's order (wrong secret -> 401; own secret -> 404)
+            assert (
+                client.post(
+                    f"/api/webhooks/razorpay/{ctx_b['school_id']}",
+                    content=raw_body,
+                    headers={"X-Razorpay-Signature": sig_a, "X-Razorpay-Event-Id": event_id},
+                ).status_code
+                == 401
+            )
+            assert (
+                client.post(
+                    f"/api/webhooks/razorpay/{ctx_b['school_id']}",
+                    content=raw_body,
+                    headers={
+                        "X-Razorpay-Signature": _sign_razorpay_webhook(raw_body, secret_b),
+                        "X-Razorpay-Event-Id": event_id,
+                    },
+                ).status_code
+                == 404
+            )
+
+            # Amount mismatch (90000 paise != 100000 expected) returns 400
+            mismatch_obj = {
+                **body_obj,
+                "payload": {
+                    "payment": {
+                        "entity": {
+                            **body_obj["payload"]["payment"]["entity"],
+                            "amount": 90000,
+                        }
+                    }
+                },
+            }
+            mismatch_body = json.dumps(mismatch_obj).encode("utf-8")
+            assert (
+                client.post(
+                    f"/api/webhooks/razorpay/{ctx_a['school_id']}",
+                    content=mismatch_body,
+                    headers={
+                        "X-Razorpay-Signature": _sign_razorpay_webhook(mismatch_body, secret_a),
+                        "X-Razorpay-Event-Id": f"evt_mm_{uuid4().hex[:6]}",
+                    },
+                ).status_code
+                == 400
+            )
+
+            # Valid signed webhook credits payment once; replay of same event_id returns 200 without duplicating
+            first = client.post(
+                f"/api/webhooks/razorpay/{ctx_a['school_id']}",
+                content=raw_body,
+                headers={"X-Razorpay-Signature": sig_a, "X-Razorpay-Event-Id": event_id},
+            )
+            assert first.status_code == 200
+            assert first.json()["duplicate"] is False
+
+            replay = client.post(
+                f"/api/webhooks/razorpay/{ctx_a['school_id']}",
+                content=raw_body,
+                headers={"X-Razorpay-Signature": sig_a, "X-Razorpay-Event-Id": event_id},
+            )
+            assert replay.status_code == 200
+            assert replay.json()["duplicate"] is True
+
+        with Session(engine) as session:
+            payments = session.exec(
+                select(Payment).where(Payment.fee_id == ctx_a["fee_id"])
+            ).all()
+            fee = session.get(FeeObligation, ctx_a["fee_id"])
+            order = session.get(PaymentOrder, order_res.json()["id"])
+            assert len(payments) == 1
+            assert payments[0].payment_mode == "gateway"
+            assert fee is not None and fee.fee_status == "paid"
+            assert order is not None and order.status == "PAID"
+    finally:
+        _cleanup_payment_fixture(ctx_a)
+        _cleanup_payment_fixture(ctx_b)
+
+
+def test_verify_and_webhook_race_settle_once_with_invalid_signature_guard(monkeypatch):
+    from datetime import datetime, timezone
+    import hashlib
+    import hmac
+    import json
+    from app.adapters.payment_gateway import GatewayPaymentSnapshot
+
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+    other_ctx = _setup_parent_with_fee(fee_amount=1000)
+    webhook_secret = f"whsec_race_{uuid4().hex[:8]}"
+    key_secret = "rzp_test_secret_123"
+    gateway_payment_id = f"pay_race_{uuid4().hex[:10]}"
+    try:
+        monkeypatch.setenv("ALLOW_SIMULATED_PAYMENTS", "false")
+        monkeypatch.setenv("RAZORPAY_KEY_ID", "rzp_test_id")
+        monkeypatch.setenv("RAZORPAY_KEY_SECRET", key_secret)
+        with Session(engine) as session:
+            school = session.get(School, ctx["school_id"])
+            assert school is not None
+            school.webhook_secret = webhook_secret
+            session.add(school)
+            session.commit()
+
+        with TestClient(app) as client:
+            order_res = client.post(
+                "/api/payments/orders",
+                headers=ctx["headers"],
+                json={"fee_id": ctx["fee_id"]},
+            )
+            assert order_res.status_code == 200
+            order_id = order_res.json()["id"]
+            gateway_order_id = order_res.json()["gateway_order_id"]
+
+            monkeypatch.setattr(
+                "app.routes.payments.fetch_gateway_payment",
+                lambda provider, payment_id: GatewayPaymentSnapshot(
+                    gateway_provider=provider,
+                    gateway_order_id=gateway_order_id,
+                    gateway_payment_id=payment_id,
+                    amount_inr=1000,
+                    currency="INR",
+                    status="captured",
+                ),
+            )
+
+            # Cross-school parent cannot verify another school's order (404)
+            assert (
+                client.post(
+                    f"/api/payments/orders/{order_id}/verify",
+                    headers=other_ctx["headers"],
+                    json={"gateway_payment_id": gateway_payment_id},
+                ).status_code
+                == 404
+            )
+
+            # Bad checkout callback signature rejected (401)
+            assert (
+                client.post(
+                    f"/api/payments/orders/{order_id}/verify",
+                    headers=ctx["headers"],
+                    json={
+                        "gateway_payment_id": gateway_payment_id,
+                        "gateway_signature": "tampered",
+                    },
+                ).status_code
+                == 401
+            )
+
+            valid_checkout_sig = hmac.new(
+                key_secret.encode("utf-8"),
+                f"{gateway_order_id}|{gateway_payment_id}".encode("utf-8"),
+                hashlib.sha256,
+            ).hexdigest()
+            raw_webhook = json.dumps(
+                {
+                    "event": "payment.captured",
+                    "created_at": int(datetime.now(timezone.utc).timestamp()),
+                    "payload": {
+                        "payment": {
+                            "entity": {
+                                "id": gateway_payment_id,
+                                "order_id": gateway_order_id,
+                                "amount": 100000,
+                                "currency": "INR",
+                                "status": "captured",
+                            }
+                        }
+                    },
+                }
+            ).encode("utf-8")
+            webhook_sig = _sign_razorpay_webhook(raw_webhook, webhook_secret)
+            event_id = f"evt_race_{uuid4().hex[:8]}"
+
+            barrier = Barrier(2)
+
+            def call_verify():
+                barrier.wait(timeout=5)
+                return client.post(
+                    f"/api/payments/orders/{order_id}/verify",
+                    headers=ctx["headers"],
+                    json={
+                        "gateway_payment_id": gateway_payment_id,
+                        "gateway_signature": valid_checkout_sig,
+                    },
+                )
+
+            def call_webhook():
+                barrier.wait(timeout=5)
+                return client.post(
+                    f"/api/webhooks/razorpay/{ctx['school_id']}",
+                    content=raw_webhook,
+                    headers={
+                        "X-Razorpay-Signature": webhook_sig,
+                        "X-Razorpay-Event-Id": event_id,
+                    },
+                )
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                v_fut = pool.submit(call_verify)
+                w_fut = pool.submit(call_webhook)
+                v_res, w_res = v_fut.result(), w_fut.result()
+
+            assert v_res.status_code == 200
+            assert w_res.status_code == 200
+            assert v_res.json()["id"] == w_res.json()["payment_id"]
+
+        with Session(engine) as session:
+            payments = session.exec(
+                select(Payment).where(Payment.fee_id == ctx["fee_id"])
+            ).all()
+            assert len(payments) == 1
+            assert payments[0].gateway_payment_id == gateway_payment_id
+    finally:
+        _cleanup_payment_fixture(ctx)
+        _cleanup_payment_fixture(other_ctx)

@@ -16,7 +16,8 @@ from app.models.phone_otp import PhoneOTP
 from app.models.rate_limit import RateLimitEvent
 from app.models.revoked_token import RevokedToken
 from app.models.school import School
-from app.routes import auth, fees, parents, payments, students
+from app.models.webhook_event import WebhookEvent
+from app.routes import auth, fees, parents, payments, students, webhooks
 
 STARTUP_CLEANUP_GRACE_HOURS = 1
 
@@ -92,4 +93,5 @@ app.include_router(parents.router)
 app.include_router(students.router)
 app.include_router(fees.router)
 app.include_router(payments.router)
+app.include_router(webhooks.router)
 app.include_router(auth.router)
