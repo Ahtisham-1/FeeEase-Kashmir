@@ -26,8 +26,11 @@ def upgrade() -> None:
         existing_type=sa.INTEGER(),
         nullable=False,
     )
-    op.drop_constraint(
-        "feeobligation_school_id_fkey", "feeobligation", type_="foreignkey"
+    op.execute(
+        "ALTER TABLE feeobligation DROP CONSTRAINT IF EXISTS feeobligation_school_id_fkey"
+    )
+    op.execute(
+        "ALTER TABLE feeobligation DROP CONSTRAINT IF EXISTS fk_feeobligation_school_id_school"
     )
     op.drop_constraint(
         "feeobligation_student_id_fkey", "feeobligation", type_="foreignkey"
@@ -76,7 +79,10 @@ def upgrade() -> None:
         existing_type=sa.INTEGER(),
         nullable=False,
     )
-    op.drop_constraint("payment_school_id_fkey", "payment", type_="foreignkey")
+    op.execute("ALTER TABLE payment DROP CONSTRAINT IF EXISTS payment_school_id_fkey")
+    op.execute(
+        "ALTER TABLE payment DROP CONSTRAINT IF EXISTS fk_payment_school_id_school"
+    )
     op.drop_constraint("payment_student_id_fkey", "payment", type_="foreignkey")
     op.drop_constraint("payment_fee_id_fkey", "payment", type_="foreignkey")
     op.create_foreign_key(
