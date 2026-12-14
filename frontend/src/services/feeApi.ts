@@ -1,4 +1,4 @@
-import type { FeeObligation, AssignFeesPayload } from "../types";
+import type { FeeObligation, FeeStatus, AssignFeesPayload } from "../types";
 import {
   buildQueryString,
   fetchAllPages,
@@ -21,7 +21,7 @@ export interface FeeQueryParams {
   page?: number;
   limit?: number;
   month?: string;
-  fee_status?: "paid" | "pending";
+  fee_status?: FeeStatus;
 }
 
 function mapFee(f: BackendFee): FeeObligation {

@@ -1,5 +1,5 @@
 import type { Payment } from "../../types";
-import { formatRupees, formatTimestamp } from "../../utils/format";
+import { formatPaymentStatus, formatRupees, formatTimestamp } from "../../utils/format";
 import { ReceiptIcon, CheckCircleIcon, AlertCircleIcon } from "../common/Icons";
 
 export interface PaymentHistoryProps {
@@ -42,7 +42,9 @@ export function PaymentHistory({ payments }: PaymentHistoryProps) {
 
                   {!isSuccess && (
                     <span className="failure-note">
-                      Declined by issuing bank • Balance not deducted
+                      {receipt.status === "FAILED"
+                        ? "Declined by issuing bank • Balance not deducted"
+                        : `${formatPaymentStatus(receipt.status)} • Not counted toward fee balance`}
                     </span>
                   )}
                 </div>
@@ -69,7 +71,7 @@ export function PaymentHistory({ payments }: PaymentHistoryProps) {
                     ) : (
                       <>
                         <AlertCircleIcon className="badge-icon" />
-                        <span>Failed</span>
+                        <span>{formatPaymentStatus(receipt.status)}</span>
                       </>
                     )}
                   </span>

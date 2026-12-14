@@ -6,8 +6,14 @@ export type Role = "admin" | "parent";
 export type AdminTab = "overview" | "students" | "fees" | "promotion";
 
 export type FeeType = "tuition" | "tuition+transport";
-export type FeeStatus = "paid" | "pending";
-export type PaymentStatus = "SUCCESS" | "FAILED";
+export type FeeStatus = "paid" | "partially_paid" | "pending" | "cancelled";
+export type PaymentStatus =
+  | "SUCCESS"
+  | "FAILED"
+  | "REVERSED"
+  | "REFUNDED"
+  | "OVERPAYMENT_REFUND_NEEDED"
+  | "PENDING";
 
 export interface Parent {
   id: string;

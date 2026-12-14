@@ -1,5 +1,5 @@
 import type { Payment, Student } from "../../types";
-import { formatRupees, formatTimestamp } from "../../utils/format";
+import { formatPaymentStatus, formatRupees, formatTimestamp } from "../../utils/format";
 import { ReceiptIcon, CheckCircleIcon, AlertCircleIcon, UserIcon } from "../common/Icons";
 
 export interface AdminPaymentHistoryProps {
@@ -80,7 +80,7 @@ export function AdminPaymentHistory({
                     ) : (
                       <>
                         <AlertCircleIcon className="badge-icon" />
-                        <span>Failed</span>
+                        <span>{formatPaymentStatus(receipt.status)}</span>
                       </>
                     )}
                   </span>

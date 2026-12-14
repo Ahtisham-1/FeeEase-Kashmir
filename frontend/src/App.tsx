@@ -243,10 +243,12 @@ export function App() {
       throw new Error("Please enter a valid positive payment amount.");
     }
 
-    const pendingFee = feeObligationsDatabase.find(
-      (f) =>
-        f.studentId === selectedStudentProfileId && f.feeStatus === "pending",
+    const studentFees = feeObligationsDatabase.filter(
+      (f) => f.studentId === selectedStudentProfileId,
     );
+    const pendingFee =
+      studentFees.find((f) => f.feeStatus === "partially_paid") ??
+      studentFees.find((f) => f.feeStatus === "pending");
     if (!pendingFee) {
       throw new Error(
         "No pending fee record is available to attach this payment to.",
