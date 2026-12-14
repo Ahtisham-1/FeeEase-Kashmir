@@ -11,7 +11,10 @@ from app.database import SessionDep
 from app.models.payment_order import PaymentOrder
 from app.models.school import School
 from app.models.webhook_event import WebhookEvent
-from app.services.payment_settlement import settle_gateway_payment
+from app.services.payment_settlement import (
+    record_failed_gateway_event,
+    settle_gateway_payment,
+)
 
 MAX_WEBHOOK_BYTES = 1_048_576
 WEBHOOK_REPLAY_WINDOW_SECONDS = 300
@@ -103,7 +106,7 @@ async def receive_payment_webhook(
         raise HTTPException(400, detail="Missing webhook event type")
     event_type = event_type.strip()
 
-    if event_type not in {"payment.captured", "order.paid"}:
+    if event_type not in {"payment.captured", "order.paid", "payment.failed"}:
         session.add(
             WebhookEvent(
                 provider=normalized_provider,
@@ -130,16 +133,46 @@ async def receive_payment_webhook(
     if not isinstance(payment_entity, dict):
         raise HTTPException(400, detail="Invalid webhook payment entity")
 
-    gateway_payment_id = payment_entity.get("id")
     gateway_order_id = payment_entity.get("order_id")
+    if not isinstance(gateway_order_id, str) or not gateway_order_id.strip():
+        raise HTTPException(400, detail="Incomplete webhook payment payload")
+    gateway_order_id = gateway_order_id.strip()
+
+    order = session.exec(
+        select(PaymentOrder).where(
+            PaymentOrder.gateway_provider == normalized_provider,
+            PaymentOrder.gateway_order_id == gateway_order_id,
+        )
+    ).first()
+    if not order or order.school_id != school_id or order.id is None:
+        raise HTTPException(404, detail="Payment order not found")
+
+    if event_type == "payment.failed":
+        ignored_late_failure = record_failed_gateway_event(
+            session=session,
+            school_id=school_id,
+            fee_id=order.fee_id,
+            payment_order_id=order.id,
+            webhook_event=WebhookEvent(
+                provider=normalized_provider,
+                school_id=school_id,
+                event_id=event_id,
+                event_type=event_type,
+                status="PROCESSED",
+            ),
+        )
+        return {
+            "status": "ok",
+            "ignored_late_failure": ignored_late_failure,
+        }
+
+    gateway_payment_id = payment_entity.get("id")
     amount_paise = payment_entity.get("amount")
     currency = payment_entity.get("currency")
     entity_status = payment_entity.get("status")
     if (
         not isinstance(gateway_payment_id, str)
         or not gateway_payment_id.strip()
-        or not isinstance(gateway_order_id, str)
-        or not gateway_order_id.strip()
         or not isinstance(currency, str)
         or not currency.strip()
     ):
@@ -148,15 +181,6 @@ async def receive_payment_webhook(
         raise HTTPException(400, detail="Webhook payment is not captured")
 
     captured_amount = paise_to_inr(amount_paise)
-    order = session.exec(
-        select(PaymentOrder).where(
-            PaymentOrder.gateway_provider == normalized_provider,
-            PaymentOrder.gateway_order_id == gateway_order_id.strip(),
-        )
-    ).first()
-    if not order or order.school_id != school_id or order.id is None:
-        raise HTTPException(404, detail="Payment order not found")
-
     webhook_event = WebhookEvent(
         provider=normalized_provider,
         school_id=school_id,
@@ -170,7 +194,7 @@ async def receive_payment_webhook(
         fee_id=order.fee_id,
         payment_order_id=order.id,
         gateway_provider=normalized_provider,
-        gateway_order_id=gateway_order_id.strip(),
+        gateway_order_id=gateway_order_id,
         gateway_payment_id=gateway_payment_id.strip(),
         captured_amount=captured_amount,
         currency=currency.strip().upper(),
@@ -180,5 +204,6 @@ async def receive_payment_webhook(
     return {
         "status": "ok",
         "payment_id": payment.id,
+        "payment_status": payment.status,
         "duplicate": not created_now,
     }

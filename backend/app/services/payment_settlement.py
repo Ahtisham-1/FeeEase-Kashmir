@@ -55,8 +55,13 @@ def settle_gateway_payment(
             or existing_payment.fee_id != fee_db.id
         ):
             raise HTTPException(409, detail="Gateway payment ID belongs to another record")
-        if order_db.status != "PAID":
-            order_db.status = "PAID"
+        target_order_status = (
+            "OVERPAYMENT_REFUND_NEEDED"
+            if existing_payment.status == "OVERPAYMENT_REFUND_NEEDED"
+            else "PAID"
+        )
+        if order_db.status != target_order_status:
+            order_db.status = target_order_status
             session.add(order_db)
         if webhook_event is not None:
             _attach_webhook_event_if_missing(session, webhook_event)
@@ -71,10 +76,8 @@ def settle_gateway_payment(
         raise HTTPException(
             400, detail="Captured gateway amount or currency does not match payment order"
         )
-    if order_db.status == "PAID":
+    if order_db.status in {"PAID", "OVERPAYMENT_REFUND_NEEDED"}:
         raise HTTPException(409, detail="Payment order is already settled")
-    if fee_db.fee_status == "cancelled":
-        raise HTTPException(409, detail="Cannot pay a cancelled fee")
 
     existing_payments = session.exec(
         select(Payment).where(
@@ -84,15 +87,23 @@ def settle_gateway_payment(
     ).all()
     already_paid = sum(p.amount for p in existing_payments)
     remaining_due = fee_db.fee_amount - already_paid
-    if captured_amount > remaining_due:
-        # shortcut: raises 409 on late overpayment until 16.6 Part 4 adds OVERPAYMENT_REFUND_NEEDED
-        raise HTTPException(409, detail="Captured payment exceeds remaining fee balance")
+    is_overpayment = (
+        fee_db.fee_status == "cancelled" or captured_amount > remaining_due
+    )
 
     paid_now = datetime.now(timezone.utc)
-    fee_db.fee_status = compute_fee_status(
-        already_paid + captured_amount, fee_db.fee_amount
-    )
-    order_db.status = "PAID"
+    if is_overpayment:
+        # Preserve captured money for refund review without over-crediting the fee balance.
+        order_db.status = "OVERPAYMENT_REFUND_NEEDED"
+        payment_status = "OVERPAYMENT_REFUND_NEEDED"
+    else:
+        fee_db.fee_status = compute_fee_status(
+            already_paid + captured_amount, fee_db.fee_amount
+        )
+        session.add(fee_db)
+        order_db.status = "PAID"
+        payment_status = "SUCCESS"
+
     payment = Payment(
         amount=captured_amount,
         date_time=paid_now.isoformat(),
@@ -100,14 +111,13 @@ def settle_gateway_payment(
         fee_id=fee_db.id,
         student_id=fee_db.student_id,
         school_id=fee_db.school_id,
-        status="SUCCESS",
+        status=payment_status,
         payment_mode="gateway",
         gateway_provider=gateway_provider,
         gateway_order_id=gateway_order_id,
         gateway_payment_id=gateway_payment_id,
         recorded_by_user_id=recorded_by_user_id,
     )
-    session.add(fee_db)
     session.add(order_db)
     session.add(payment)
     if webhook_event is not None:
@@ -132,6 +142,55 @@ def settle_gateway_payment(
         ):
             return replay, False
         raise HTTPException(409, detail="Duplicate gateway payment settlement conflict")
+
+
+def record_failed_gateway_event(
+    *,
+    session: Session,
+    school_id: int,
+    fee_id: int,
+    payment_order_id: int,
+    webhook_event: WebhookEvent,
+) -> bool:
+    """Mark an unsettled order FAILED without downgrading already-PAID orders or SUCCESS payments."""
+    fee_db = session.exec(
+        select(FeeObligation).where(FeeObligation.id == fee_id).with_for_update()
+    ).first()
+    if not fee_db or fee_db.school_id != school_id or fee_db.id is None:
+        raise HTTPException(404, detail="Fee record not found")
+
+    order_db = session.exec(
+        select(PaymentOrder).where(PaymentOrder.id == payment_order_id).with_for_update()
+    ).first()
+    if not order_db or order_db.school_id != school_id or order_db.fee_id != fee_db.id:
+        raise HTTPException(404, detail="Payment order not found")
+
+    prior_success = None
+    if order_db.gateway_order_id:
+        prior_success = session.exec(
+            select(Payment).where(
+                Payment.gateway_provider == order_db.gateway_provider,
+                Payment.gateway_order_id == order_db.gateway_order_id,
+                Payment.status == "SUCCESS",
+            )
+        ).first()
+
+    late_failure = (
+        order_db.status in {"PAID", "OVERPAYMENT_REFUND_NEEDED"}
+        or prior_success is not None
+    )
+    if late_failure:
+        webhook_event.status = "IGNORED_LATE_FAILURE"
+    elif order_db.status in {"CREATED", "PENDING"}:
+        order_db.status = "FAILED"
+        session.add(order_db)
+
+    _attach_webhook_event_if_missing(session, webhook_event)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+    return late_failure
 
 
 def _attach_webhook_event_if_missing(

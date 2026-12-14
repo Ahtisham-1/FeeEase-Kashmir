@@ -71,20 +71,13 @@ def get_razorpay_credentials() -> tuple[str, str]:
     return key_id, key_secret
 
 
-def fetch_gateway_payment(
-    gateway_provider: str, gateway_payment_id: str
-) -> GatewayPaymentSnapshot:
-    """Fetch authoritative payment state from the gateway REST API with a bounded timeout."""
-    if gateway_provider != "razorpay":
-        raise HTTPException(400, detail="Unsupported payment gateway provider")
-
+def _razorpay_get(path: str) -> dict:
     key_id, key_secret = get_razorpay_credentials()
     encoded_auth = base64.b64encode(f"{key_id}:{key_secret}".encode("utf-8")).decode(
         "ascii"
     )
-    safe_payment_id = urllib.parse.quote(gateway_payment_id, safe="")
     req = urllib.request.Request(
-        f"https://api.razorpay.com/v1/payments/{safe_payment_id}",
+        f"https://api.razorpay.com/v1/{path}",
         headers={"Authorization": f"Basic {encoded_auth}"},
         method="GET",
     )
@@ -98,6 +91,14 @@ def fetch_gateway_payment(
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
         raise HTTPException(502, detail="Payment gateway unavailable")
 
+    if not isinstance(data, dict):
+        raise HTTPException(502, detail="Malformed response from payment gateway")
+    return data
+
+
+def _parse_razorpay_payment(
+    gateway_provider: str, data: dict
+) -> GatewayPaymentSnapshot:
     order_id = data.get("order_id")
     payment_id = data.get("id")
     amount_paise = data.get("amount")
@@ -119,3 +120,32 @@ def fetch_gateway_payment(
         currency=currency.upper(),
         status=status.lower(),
     )
+
+
+def fetch_gateway_payment(
+    gateway_provider: str, gateway_payment_id: str
+) -> GatewayPaymentSnapshot:
+    """Fetch authoritative payment state from the gateway REST API with a bounded timeout."""
+    if gateway_provider != "razorpay":
+        raise HTTPException(400, detail="Unsupported payment gateway provider")
+    safe_payment_id = urllib.parse.quote(gateway_payment_id, safe="")
+    data = _razorpay_get(f"payments/{safe_payment_id}")
+    return _parse_razorpay_payment(gateway_provider, data)
+
+
+def fetch_order_payments(
+    gateway_provider: str, gateway_order_id: str
+) -> list[GatewayPaymentSnapshot]:
+    """Fetch gateway payments for an order so reconciliation can recover dropped webhooks."""
+    if gateway_provider != "razorpay":
+        raise HTTPException(400, detail="Unsupported payment gateway provider")
+    safe_order_id = urllib.parse.quote(gateway_order_id, safe="")
+    data = _razorpay_get(f"orders/{safe_order_id}/payments")
+    items = data.get("items")
+    if not isinstance(items, list):
+        raise HTTPException(502, detail="Malformed response from payment gateway")
+    return [
+        _parse_razorpay_payment(gateway_provider, item)
+        for item in items
+        if isinstance(item, dict)
+    ]

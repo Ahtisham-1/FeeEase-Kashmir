@@ -1637,3 +1637,288 @@ def test_verify_and_webhook_race_settle_once_with_invalid_signature_guard(monkey
     finally:
         _cleanup_payment_fixture(ctx)
         _cleanup_payment_fixture(other_ctx)
+
+
+def test_late_payment_failed_and_late_overpayment_recovery():
+    from datetime import datetime, timedelta, timezone
+    import json
+
+    ctx_paid = _setup_parent_with_fee(fee_amount=1000)
+    ctx_late = _setup_parent_with_fee(fee_amount=1000)
+    secret_paid = f"whsec_p_{uuid4().hex[:8]}"
+    secret_late = f"whsec_l_{uuid4().hex[:8]}"
+    try:
+        with Session(engine) as session:
+            for school_id, secret in (
+                (ctx_paid["school_id"], secret_paid),
+                (ctx_late["school_id"], secret_late),
+            ):
+                school = session.get(School, school_id)
+                assert school is not None
+                school.webhook_secret = secret
+                session.add(school)
+            session.commit()
+
+        with TestClient(app) as client:
+            # 1) payment.failed on open order marks FAILED; then late payment.failed after PAID never downgrades
+            fail_order = client.post(
+                "/api/payments/orders",
+                headers=ctx_paid["headers"],
+                json={"fee_id": ctx_paid["fee_id"]},
+            )
+            assert fail_order.status_code == 200
+            fail_gw_order = fail_order.json()["gateway_order_id"]
+
+            now_ts = int(datetime.now(timezone.utc).timestamp())
+            fail_body = json.dumps(
+                {
+                    "event": "payment.failed",
+                    "created_at": now_ts,
+                    "payload": {
+                        "payment": {
+                            "entity": {
+                                "id": f"pay_fail_{uuid4().hex[:8]}",
+                                "order_id": fail_gw_order,
+                            }
+                        }
+                    },
+                }
+            ).encode("utf-8")
+            fail_res = client.post(
+                f"/api/webhooks/razorpay/{ctx_paid['school_id']}",
+                content=fail_body,
+                headers={
+                    "X-Razorpay-Signature": _sign_razorpay_webhook(fail_body, secret_paid),
+                    "X-Razorpay-Event-Id": f"evt_fail_{uuid4().hex[:8]}",
+                },
+            )
+            assert fail_res.status_code == 200
+            assert fail_res.json()["ignored_late_failure"] is False
+
+            # After FAILED, parent can create a new active order and pay it
+            ok_order = client.post(
+                "/api/payments/orders",
+                headers=ctx_paid["headers"],
+                json={"fee_id": ctx_paid["fee_id"]},
+            )
+            assert ok_order.status_code == 200
+            ok_gw_order = ok_order.json()["gateway_order_id"]
+
+            cap_body = json.dumps(
+                {
+                    "event": "payment.captured",
+                    "created_at": now_ts,
+                    "payload": {
+                        "payment": {
+                            "entity": {
+                                "id": f"pay_ok_{uuid4().hex[:8]}",
+                                "order_id": ok_gw_order,
+                                "amount": 100000,
+                                "currency": "INR",
+                                "status": "captured",
+                            }
+                        }
+                    },
+                }
+            ).encode("utf-8")
+            assert (
+                client.post(
+                    f"/api/webhooks/razorpay/{ctx_paid['school_id']}",
+                    content=cap_body,
+                    headers={
+                        "X-Razorpay-Signature": _sign_razorpay_webhook(cap_body, secret_paid),
+                        "X-Razorpay-Event-Id": f"evt_cap_{uuid4().hex[:8]}",
+                    },
+                ).status_code
+                == 200
+            )
+
+            late_fail_event = f"evt_late_fail_{uuid4().hex[:8]}"
+            late_fail_body = json.dumps(
+                {
+                    "event": "payment.failed",
+                    "created_at": now_ts,
+                    "payload": {
+                        "payment": {
+                            "entity": {
+                                "id": f"pay_late_fail_{uuid4().hex[:8]}",
+                                "order_id": ok_gw_order,
+                            }
+                        }
+                    },
+                }
+            ).encode("utf-8")
+            late_fail_res = client.post(
+                f"/api/webhooks/razorpay/{ctx_paid['school_id']}",
+                content=late_fail_body,
+                headers={
+                    "X-Razorpay-Signature": _sign_razorpay_webhook(
+                        late_fail_body, secret_paid
+                    ),
+                    "X-Razorpay-Event-Id": late_fail_event,
+                },
+            )
+            assert late_fail_res.status_code == 200
+            assert late_fail_res.json()["ignored_late_failure"] is True
+
+            # 2) Expired order paid late after another partial payment clears part of the fee -> OVERPAYMENT_REFUND_NEEDED
+            old_order = client.post(
+                "/api/payments/orders",
+                headers=ctx_late["headers"],
+                json={"fee_id": ctx_late["fee_id"], "amount": 1000},
+            )
+            assert old_order.status_code == 200
+            old_gw_order = old_order.json()["gateway_order_id"]
+
+            # Simulate order expiring before another payment clears ₹400 of the ₹1000 fee
+            with Session(engine) as session:
+                saved = session.get(PaymentOrder, old_order.json()["id"])
+                assert saved is not None
+                saved.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+                saved.status = "EXPIRED"
+                session.add(saved)
+                session.commit()
+
+            assert (
+                client.post(
+                    "/api/payments/",
+                    headers=ctx_late["headers"],
+                    json={
+                        "amount": 400,
+                        "fee_id": ctx_late["fee_id"],
+                        "student_id": ctx_late["student_id"],
+                    },
+                ).status_code
+                == 200
+            )
+
+            late_cap_body = json.dumps(
+                {
+                    "event": "payment.captured",
+                    "created_at": now_ts,
+                    "payload": {
+                        "payment": {
+                            "entity": {
+                                "id": f"pay_over_{uuid4().hex[:8]}",
+                                "order_id": old_gw_order,
+                                "amount": 100000,
+                                "currency": "INR",
+                                "status": "captured",
+                            }
+                        }
+                    },
+                }
+            ).encode("utf-8")
+            late_cap_res = client.post(
+                f"/api/webhooks/razorpay/{ctx_late['school_id']}",
+                content=late_cap_body,
+                headers={
+                    "X-Razorpay-Signature": _sign_razorpay_webhook(
+                        late_cap_body, secret_late
+                    ),
+                    "X-Razorpay-Event-Id": f"evt_over_{uuid4().hex[:8]}",
+                },
+            )
+            assert late_cap_res.status_code == 200
+            assert late_cap_res.json()["payment_status"] == "OVERPAYMENT_REFUND_NEEDED"
+
+        with Session(engine) as session:
+            paid_fee = session.get(FeeObligation, ctx_paid["fee_id"])
+            paid_order = session.get(PaymentOrder, ok_order.json()["id"])
+            late_evt = session.exec(
+                select(WebhookEvent).where(WebhookEvent.event_id == late_fail_event)
+            ).first()
+            assert paid_fee is not None and paid_fee.fee_status == "paid"
+            assert paid_order is not None and paid_order.status == "PAID"
+            assert late_evt is not None and late_evt.status == "IGNORED_LATE_FAILURE"
+
+            late_fee = session.get(FeeObligation, ctx_late["fee_id"])
+            late_order = session.get(PaymentOrder, old_order.json()["id"])
+            over_payments = session.exec(
+                select(Payment).where(
+                    Payment.fee_id == ctx_late["fee_id"],
+                    Payment.status == "OVERPAYMENT_REFUND_NEEDED",
+                )
+            ).all()
+            assert late_fee is not None and late_fee.fee_status == "partially_paid"
+            assert late_order is not None and late_order.status == "OVERPAYMENT_REFUND_NEEDED"
+            assert len(over_payments) == 1
+    finally:
+        _cleanup_payment_fixture(ctx_paid)
+        _cleanup_payment_fixture(ctx_late)
+
+
+def test_reconcile_stuck_orders_settles_captured_and_expires_unpaid(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from app.adapters.payment_gateway import GatewayPaymentSnapshot
+    from app.services.payment_reconciliation import reconcile_stuck_orders
+
+    ctx_captured = _setup_parent_with_fee(fee_amount=1000)
+    ctx_unpaid = _setup_parent_with_fee(fee_amount=1000)
+    try:
+        with TestClient(app) as client:
+            res_cap = client.post(
+                "/api/payments/orders",
+                headers=ctx_captured["headers"],
+                json={"fee_id": ctx_captured["fee_id"]},
+            )
+            res_unpaid = client.post(
+                "/api/payments/orders",
+                headers=ctx_unpaid["headers"],
+                json={"fee_id": ctx_unpaid["fee_id"]},
+            )
+            assert res_cap.status_code == 200 and res_unpaid.status_code == 200
+            cap_order_id = res_cap.json()["id"]
+            cap_gw_order = res_cap.json()["gateway_order_id"]
+            unpaid_order_id = res_unpaid.json()["id"]
+            unpaid_gw_order = res_unpaid.json()["gateway_order_id"]
+
+        old_created = datetime.now(timezone.utc) - timedelta(minutes=30)
+        old_expired = datetime.now(timezone.utc) - timedelta(minutes=10)
+        with Session(engine) as session:
+            for oid in (cap_order_id, unpaid_order_id):
+                order = session.get(PaymentOrder, oid)
+                assert order is not None
+                order.created_at = old_created
+                order.expires_at = old_expired
+                session.add(order)
+            session.commit()
+
+        def fake_fetch_order_payments(provider: str, gw_order_id: str):
+            if gw_order_id == cap_gw_order:
+                return [
+                    GatewayPaymentSnapshot(
+                        gateway_provider=provider,
+                        gateway_order_id=cap_gw_order,
+                        gateway_payment_id=f"pay_rec_{uuid4().hex[:8]}",
+                        amount_inr=1000,
+                        currency="INR",
+                        status="captured",
+                    )
+                ]
+            return []
+
+        monkeypatch.setattr(
+            "app.services.payment_reconciliation.fetch_order_payments",
+            fake_fetch_order_payments,
+        )
+
+        with Session(engine) as session:
+            cap_summary = reconcile_stuck_orders(
+                session, school_id=ctx_captured["school_id"]
+            )
+            unpaid_summary = reconcile_stuck_orders(
+                session, school_id=ctx_unpaid["school_id"]
+            )
+            assert cap_summary == {"checked": 1, "settled": 1, "expired": 0, "errors": 0}
+            assert unpaid_summary == {"checked": 1, "settled": 0, "expired": 1, "errors": 0}
+
+            cap_order = session.get(PaymentOrder, cap_order_id)
+            cap_fee = session.get(FeeObligation, ctx_captured["fee_id"])
+            unpaid_order = session.get(PaymentOrder, unpaid_order_id)
+            assert cap_order is not None and cap_order.status == "PAID"
+            assert cap_fee is not None and cap_fee.fee_status == "paid"
+            assert unpaid_order is not None and unpaid_order.status == "EXPIRED"
+    finally:
+        _cleanup_payment_fixture(ctx_captured)
+        _cleanup_payment_fixture(ctx_unpaid)
