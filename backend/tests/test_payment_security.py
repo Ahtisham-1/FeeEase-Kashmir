@@ -180,7 +180,11 @@ def test_two_concurrent_payments_cannot_overpay_fee():
 
             def submit_pay():
                 barrier.wait(timeout=5)
-                return client.post("/api/payments/", headers=ctx["headers"], json=body)
+                return client.post(
+                    "/api/payments/",
+                    headers={**ctx["headers"], "Idempotency-Key": f"race-over-{uuid4().hex[:8]}"},
+                    json=body,
+                )
 
             with ThreadPoolExecutor(max_workers=2) as pool:
                 first = pool.submit(submit_pay)
@@ -217,7 +221,11 @@ def test_two_concurrent_full_payments_create_only_one_payment():
 
             def submit_pay():
                 barrier.wait(timeout=5)
-                return client.post("/api/payments/", headers=ctx["headers"], json=body)
+                return client.post(
+                    "/api/payments/",
+                    headers={**ctx["headers"], "Idempotency-Key": f"race-full-{uuid4().hex[:8]}"},
+                    json=body,
+                )
 
             with ThreadPoolExecutor(max_workers=2) as pool:
                 first = pool.submit(submit_pay)
@@ -242,6 +250,19 @@ def test_payment_idempotency_key_replays_once_and_rejects_mismatch():
     ctx = _setup_parent_with_fee(fee_amount=1000)
     try:
         with TestClient(app) as client:
+            missing_res = client.post(
+                "/api/payments/",
+                headers=ctx["headers"],
+                json={
+                    "amount": 400,
+                    "date_time": "2026-12-10T10:00:00Z",
+                    "fee_id": ctx["fee_id"],
+                    "student_id": ctx["student_id"],
+                    "status": "SUCCESS",
+                },
+            )
+            assert missing_res.status_code == 400
+
             blank_headers = {**ctx["headers"], "Idempotency-Key": "   "}
             blank_res = client.post(
                 "/api/payments/",
@@ -313,7 +334,7 @@ def test_payment_rejects_non_positive_amount_and_ignores_client_status_and_times
             for bad_amount in (0, -250):
                 res = client.post(
                     "/api/payments/",
-                    headers=ctx["headers"],
+                    headers={**ctx["headers"], "Idempotency-Key": f"bad-amt-{bad_amount}-1"},
                     json={
                         "amount": bad_amount,
                         "fee_id": ctx["fee_id"],
@@ -325,7 +346,7 @@ def test_payment_rejects_non_positive_amount_and_ignores_client_status_and_times
             spoofed_time = "1999-01-01T00:00:00Z"
             paid_res = client.post(
                 "/api/payments/",
-                headers=ctx["headers"],
+                headers={**ctx["headers"], "Idempotency-Key": "valid-spoof-time-1"},
                 json={
                     "amount": 500,
                     "date_time": spoofed_time,
@@ -363,7 +384,7 @@ def test_non_success_payments_do_not_block_remaining_fee_balance():
         with TestClient(app) as client:
             res = client.post(
                 "/api/payments/",
-                headers=ctx["headers"],
+                headers={**ctx["headers"], "Idempotency-Key": "non-success-pay-1"},
                 json={
                     "amount": 1000,
                     "fee_id": ctx["fee_id"],
@@ -419,7 +440,7 @@ def test_db_restrict_foreign_keys_block_deleting_student_or_fee_with_children():
         with TestClient(app) as client:
             pay_res = client.post(
                 "/api/payments/",
-                headers=ctx["headers"],
+                headers={**ctx["headers"], "Idempotency-Key": "fk-restrict-pay-1"},
                 json={
                     "amount": 500,
                     "fee_id": ctx["fee_id"],
@@ -499,7 +520,7 @@ def test_fee_state_machine_partial_paid_cancelled_and_admin_patch_guards():
 
             pay_cancelled = client.post(
                 "/api/payments/",
-                headers=ctx["headers"],
+                headers={**ctx["headers"], "Idempotency-Key": "pay-cancelled-1"},
                 json={
                     "amount": 500,
                     "fee_id": extra_fee_id,
@@ -511,7 +532,7 @@ def test_fee_state_machine_partial_paid_cancelled_and_admin_patch_guards():
             # Partial payment moves pending -> partially_paid
             first_partial = client.post(
                 "/api/payments/",
-                headers=ctx["headers"],
+                headers={**ctx["headers"], "Idempotency-Key": "partial-first-400"},
                 json={
                     "amount": 400,
                     "fee_id": ctx["fee_id"],
@@ -550,7 +571,7 @@ def test_fee_state_machine_partial_paid_cancelled_and_admin_patch_guards():
             # Second partial completes payment -> paid
             second_partial = client.post(
                 "/api/payments/",
-                headers=ctx["headers"],
+                headers={**ctx["headers"], "Idempotency-Key": "partial-second-600"},
                 json={
                     "amount": 600,
                     "fee_id": ctx["fee_id"],
@@ -628,7 +649,7 @@ def test_concurrent_delete_fee_and_payment_cannot_delete_paid_fee():
                 barrier.wait(timeout=5)
                 return client.post(
                     "/api/payments/",
-                    headers=ctx["headers"],
+                    headers={**ctx["headers"], "Idempotency-Key": "del-fee-race-1"},
                     json={
                         "amount": 1000,
                         "fee_id": ctx["fee_id"],
@@ -652,22 +673,6 @@ def test_concurrent_delete_fee_and_payment_cannot_delete_paid_fee():
         # Either payment won (200 pay, 409 delete) OR delete won first (200 delete, 404 pay)
         assert (pay_res.status_code, del_res.status_code) in {(200, 409), (404, 200)}
     finally:
-        with Session(engine) as session:
-            for row in session.exec(
-                select(AuditLog).where(AuditLog.school_id == ctx["school_id"])
-            ).all():
-                session.delete(row)
-            session.flush()
-            for row in session.exec(
-                select(Payment).where(Payment.school_id == ctx["school_id"])
-            ).all():
-                session.delete(row)
-            session.flush()
-            if admin_id is not None:
-                admin_row = session.get(User, admin_id)
-                if admin_row is not None:
-                    session.delete(admin_row)
-            session.commit()
         _cleanup_payment_fixture(ctx)
 
 
@@ -733,7 +738,7 @@ def test_fee_and_payment_payloads_reject_unknown_extra_fields():
             assert (
                 client.post(
                     "/api/payments/",
-                    headers=ctx["headers"],
+                    headers={**ctx["headers"], "Idempotency-Key": "extra-hack-pay-1"},
                     json={
                         "amount": 500,
                         "fee_id": ctx["fee_id"],
@@ -744,22 +749,6 @@ def test_fee_and_payment_payloads_reject_unknown_extra_fields():
                 == 422
             )
     finally:
-        with Session(engine) as session:
-            for row in session.exec(
-                select(AuditLog).where(AuditLog.school_id == ctx["school_id"])
-            ).all():
-                session.delete(row)
-            session.flush()
-            for row in session.exec(
-                select(Payment).where(Payment.school_id == ctx["school_id"])
-            ).all():
-                session.delete(row)
-            session.flush()
-            if admin_id is not None:
-                admin_row = session.get(User, admin_id)
-                if admin_row is not None:
-                    session.delete(admin_row)
-            session.commit()
         _cleanup_payment_fixture(ctx)
 
 
@@ -816,22 +805,6 @@ def test_concurrent_assign_fees_does_not_duplicate_class_fees():
             assert len(may_fees) == 1
             assert may_fees[0].fee_amount == 1200
     finally:
-        with Session(engine) as session:
-            for row in session.exec(
-                select(AuditLog).where(AuditLog.school_id == ctx["school_id"])
-            ).all():
-                session.delete(row)
-            session.flush()
-            for row in session.exec(
-                select(Payment).where(Payment.school_id == ctx["school_id"])
-            ).all():
-                session.delete(row)
-            session.flush()
-            if admin_id is not None:
-                admin_row = session.get(User, admin_id)
-                if admin_row is not None:
-                    session.delete(admin_row)
-            session.commit()
         _cleanup_payment_fixture(ctx)
 
 
@@ -899,7 +872,7 @@ def test_payment_derives_student_from_fee_and_denies_unauthorized_actors():
                 assert (
                     client.post(
                         "/api/payments/",
-                        headers=bad_headers,
+                        headers={**bad_headers, "Idempotency-Key": "unauth-actor-pay-1"},
                         json={
                             "amount": 300,
                             "fee_id": ctx["fee_id"],
@@ -912,7 +885,7 @@ def test_payment_derives_student_from_fee_and_denies_unauthorized_actors():
             # Parent spoofing another student_id still attaches payment to fee's real student
             spoof_res = client.post(
                 "/api/payments/",
-                headers=ctx["headers"],
+                headers={**ctx["headers"], "Idempotency-Key": "spoof-student-pay-1"},
                 json={
                     "amount": 400,
                     "fee_id": ctx["fee_id"],
@@ -941,7 +914,7 @@ def test_payment_derives_student_from_fee_and_denies_unauthorized_actors():
             assert (
                 client.post(
                     "/api/payments/",
-                    headers=ctx["headers"],
+                    headers={**ctx["headers"], "Idempotency-Key": "inactive-school-pay-1"},
                     json={
                         "amount": 200,
                         "fee_id": ctx["fee_id"],
@@ -977,10 +950,10 @@ def test_payment_endpoint_enforces_per_user_rate_limit(monkeypatch):
     monkeypatch.setattr(payments_routes, "get_client_ip", lambda _req: test_ip)
     try:
         with TestClient(app) as client:
-            for _ in range(PAYMENT_USER_LIMIT):
+            for idx in range(PAYMENT_USER_LIMIT):
                 res = client.post(
                     "/api/payments/",
-                    headers=ctx["headers"],
+                    headers={**ctx["headers"], "Idempotency-Key": f"rate-limit-{idx:02d}-{suffix}"},
                     json={
                         "amount": 1,
                         "fee_id": ctx["fee_id"],
@@ -991,7 +964,7 @@ def test_payment_endpoint_enforces_per_user_rate_limit(monkeypatch):
 
             blocked = client.post(
                 "/api/payments/",
-                headers=ctx["headers"],
+                headers={**ctx["headers"], "Idempotency-Key": f"rate-limit-blk-{suffix}"},
                 json={
                     "amount": 1,
                     "fee_id": ctx["fee_id"],
@@ -1161,7 +1134,7 @@ def test_simulated_payment_kill_switch_blocks_parents_but_allows_admin_manual_re
 
             admin_ok = client.post(
                 "/api/payments/",
-                headers=admin_headers,
+                headers={**admin_headers, "Idempotency-Key": "admin-manual-pay-1"},
                 json={
                     "amount": 500,
                     "fee_id": ctx["fee_id"],
@@ -1187,22 +1160,6 @@ def test_simulated_payment_kill_switch_blocks_parents_but_allows_admin_manual_re
             )
             assert prod_blocked.status_code == 403
     finally:
-        with Session(engine) as session:
-            for row in session.exec(
-                select(AuditLog).where(AuditLog.school_id == ctx["school_id"])
-            ).all():
-                session.delete(row)
-            session.flush()
-            for row in session.exec(
-                select(Payment).where(Payment.school_id == ctx["school_id"])
-            ).all():
-                session.delete(row)
-            session.flush()
-            if admin_id is not None:
-                admin_row = session.get(User, admin_id)
-                if admin_row is not None:
-                    session.delete(admin_row)
-            session.commit()
         _cleanup_payment_fixture(ctx)
 
 
@@ -1813,7 +1770,7 @@ def test_late_payment_failed_and_late_overpayment_recovery():
             assert (
                 client.post(
                     "/api/payments/",
-                    headers=ctx_late["headers"],
+                    headers={**ctx_late["headers"], "Idempotency-Key": "late-partial-400"},
                     json={
                         "amount": 400,
                         "fee_id": ctx_late["fee_id"],
@@ -1989,7 +1946,11 @@ def test_audit_log_and_admin_payment_reversal_recalculates_fee_status():
             # Two partial payments (400 + 600) bring fee to paid
             p1_res = client.post(
                 "/api/payments/",
-                headers={**admin_headers, "X-Request-ID": "req-pay-1"},
+                headers={
+                    **admin_headers,
+                    "X-Request-ID": "req-pay-1",
+                    "Idempotency-Key": f"audit-pay-1-{suffix}",
+                },
                 json={
                     "amount": 400,
                     "fee_id": ctx["fee_id"],
@@ -1998,7 +1959,11 @@ def test_audit_log_and_admin_payment_reversal_recalculates_fee_status():
             )
             p2_res = client.post(
                 "/api/payments/",
-                headers={**admin_headers, "X-Request-ID": "req-pay-2"},
+                headers={
+                    **admin_headers,
+                    "X-Request-ID": "req-pay-2",
+                    "Idempotency-Key": f"audit-pay-2-{suffix}",
+                },
                 json={
                     "amount": 600,
                     "fee_id": ctx["fee_id"],

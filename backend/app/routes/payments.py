@@ -338,18 +338,18 @@ def assign_payments(
 
     _enforce_payment_rate_limit(current_user.id, request)
 
-    cleaned_idempotency_key: str | None = None
-    if idempotency_key is not None:
-        cleaned_idempotency_key = idempotency_key.strip()
-        if not cleaned_idempotency_key:
-            raise HTTPException(400, detail="Idempotency-Key cannot be empty")
-        if len(cleaned_idempotency_key) < 8:
-            raise HTTPException(
-                400, detail="Idempotency-Key must be at least 8 characters"
-            )
+    if idempotency_key is None:
+        raise HTTPException(400, detail="Idempotency-Key header is required")
+    cleaned_idempotency_key = idempotency_key.strip()
+    if not cleaned_idempotency_key:
+        raise HTTPException(400, detail="Idempotency-Key cannot be empty")
+    if len(cleaned_idempotency_key) < 8:
+        raise HTTPException(
+            400, detail="Idempotency-Key must be at least 8 characters"
+        )
 
     request_hash = _compute_payment_request_hash(payload.fee_id, payload.amount)
-    if cleaned_idempotency_key is not None and current_user.school_id is not None:
+    if current_user.school_id is not None:
         replayed_payment = _resolve_existing_idempotency_payment(
             session=session,
             school_id=current_user.school_id,
@@ -368,18 +368,17 @@ def assign_payments(
     if payment_db.id is None:
         raise HTTPException(500, detail="Fee record has no database ID")
 
-    if cleaned_idempotency_key is not None:
-        replayed_payment = _resolve_existing_idempotency_payment(
-            session=session,
-            school_id=payment_db.school_id,
-            user_id=current_user.id,
-            idempotency_key=cleaned_idempotency_key,
-            fee_id=payment_db.id,
-            amount=payload.amount,
-            request_hash=request_hash,
-        )
-        if replayed_payment is not None:
-            return replayed_payment
+    replayed_payment = _resolve_existing_idempotency_payment(
+        session=session,
+        school_id=payment_db.school_id,
+        user_id=current_user.id,
+        idempotency_key=cleaned_idempotency_key,
+        fee_id=payment_db.id,
+        amount=payload.amount,
+        request_hash=request_hash,
+    )
+    if replayed_payment is not None:
+        return replayed_payment
 
     if payment_db.fee_status == "paid":
         raise HTTPException(status_code=409, detail="Fee has already paid")
@@ -418,23 +417,20 @@ def assign_payments(
     session.add(payment)
     try:
         session.flush()
-        if cleaned_idempotency_key is not None:
-            if payment.id is None or payment_db.id is None:
-                raise RuntimeError("Missing persisted IDs for idempotency record")
-            session.add(
-                PaymentIdempotency(
-                    school_id=payment_db.school_id,
-                    user_id=current_user.id,
-                    idempotency_key=cleaned_idempotency_key,
-                    fee_id=payment_db.id,
-                    amount=payload.amount,
-                    request_hash=request_hash,
-                    payment_id=payment.id,
-                    expires_at=paid_now + timedelta(hours=IDEMPOTENCY_TTL_HOURS),
-                )
-            )
         if payment.id is None or payment_db.id is None:
-            raise RuntimeError("Missing persisted Payment ID for audit log")
+            raise RuntimeError("Missing persisted IDs for idempotency record")
+        session.add(
+            PaymentIdempotency(
+                school_id=payment_db.school_id,
+                user_id=current_user.id,
+                idempotency_key=cleaned_idempotency_key,
+                fee_id=payment_db.id,
+                amount=payload.amount,
+                request_hash=request_hash,
+                payment_id=payment.id,
+                expires_at=paid_now + timedelta(hours=IDEMPOTENCY_TTL_HOURS),
+            )
+        )
         record_audit_log(
             session,
             school_id=payment_db.school_id,
@@ -458,7 +454,7 @@ def assign_payments(
         return payment
     except IntegrityError:
         session.rollback()
-        if cleaned_idempotency_key is not None and payment_db.id is not None:
+        if payment_db.id is not None:
             replayed_payment = _resolve_existing_idempotency_payment(
                 session=session,
                 school_id=payment_db.school_id,

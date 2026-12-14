@@ -336,10 +336,14 @@ def test_school_owned_lists_lookups_and_writes_stay_within_school():
                 "status": "SUCCESS",
             }
             assert client.post(
-                "/api/payments/", headers=admin_headers, json=cross_school_payment
+                "/api/payments/",
+                headers={**admin_headers, "Idempotency-Key": "cross-admin-pay-1"},
+                json=cross_school_payment,
             ).status_code == 404
             assert client.post(
-                "/api/payments/", headers=parent_headers, json=cross_school_payment
+                "/api/payments/",
+                headers={**parent_headers, "Idempotency-Key": "cross-parent-pay-1"},
+                json=cross_school_payment,
             ).status_code == 404
 
             assert client.post(

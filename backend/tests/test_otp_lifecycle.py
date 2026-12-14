@@ -233,7 +233,7 @@ def test_full_parent_registration_to_payment_flow(monkeypatch):
 
         payment_resp = client.post(
             "/api/payments/",
-            headers=auth_header,
+            headers={**auth_header, "Idempotency-Key": "lifecycle-pay-1000"},
             json={
                 "amount": 1000,
                 "date_time": "2026-01-01T00:00:00Z",

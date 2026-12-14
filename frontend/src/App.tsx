@@ -232,7 +232,10 @@ export function App() {
    * Throws with a user-readable message so the form can surface the exact
    * failure inside its confirmation modal instead of failing silently.
    */
-  async function handleProcessPayment(paymentAmount: number) {
+  async function handleProcessPayment(
+    paymentAmount: number,
+    idempotencyKey?: string,
+  ) {
     if (!selectedStudentProfileId) {
       throw new Error("No student is selected for this payment.");
     }
@@ -250,13 +253,16 @@ export function App() {
       );
     }
 
-    await sendPayment({
-      amount: paymentAmount,
-      fee_id: Number(pendingFee.id),
-      student_id: Number(selectedStudentProfileId),
-      date_time: new Date().toISOString(),
-      status: "SUCCESS",
-    });
+    await sendPayment(
+      {
+        amount: paymentAmount,
+        fee_id: Number(pendingFee.id),
+        student_id: Number(selectedStudentProfileId),
+        date_time: new Date().toISOString(),
+        status: "SUCCESS",
+      },
+      idempotencyKey,
+    );
 
     // Refresh fees + payments so the ledger reflects the server's truth.
     const [feesData, paymentsData] = await Promise.all([

@@ -7,7 +7,7 @@ export interface PayFeesFormProps {
   student: Student | undefined;
   netPendingBalance: number;
   /** Async handler: resolves on success, throws with a readable message on failure. */
-  onPayFee: (amount: number) => Promise<void>;
+  onPayFee: (amount: number, idempotencyKey: string) => Promise<void>;
 }
 
 export function PayFeesForm({
@@ -20,6 +20,7 @@ export function PayFeesForm({
   const [validationErrorMessage, setValidationErrorMessage] = useState<string | null>(null);
   const [submissionErrorMessage, setSubmissionErrorMessage] = useState<string | null>(null);
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [attemptIdempotencyKey, setAttemptIdempotencyKey] = useState<string | null>(null);
 
   const numericAmount = Number(paymentAmountInput) || 0;
   const remainingAfterPayment = Math.max(0, netPendingBalance - numericAmount);
@@ -48,11 +49,13 @@ export function PayFeesForm({
       return;
     }
 
+    setAttemptIdempotencyKey(crypto.randomUUID());
     setIsConfirmationModalOpen(true);
   }
 
   function handleCancelPayment() {
     if (isProcessingPayment) return;
+    setAttemptIdempotencyKey(null);
     setIsConfirmationModalOpen(false);
   }
 
@@ -62,12 +65,17 @@ export function PayFeesForm({
     if (isProcessingPayment) return;
 
     const validAmount = Number(paymentAmountInput);
+    const idempotencyKey = attemptIdempotencyKey ?? crypto.randomUUID();
+    if (!attemptIdempotencyKey) {
+      setAttemptIdempotencyKey(idempotencyKey);
+    }
     setIsProcessingPayment(true);
     setSubmissionErrorMessage(null);
 
     try {
-      await onPayFee(validAmount);
+      await onPayFee(validAmount, idempotencyKey);
       setPaymentAmountInput("");
+      setAttemptIdempotencyKey(null);
       setIsConfirmationModalOpen(false);
     } catch (error) {
       setSubmissionErrorMessage(

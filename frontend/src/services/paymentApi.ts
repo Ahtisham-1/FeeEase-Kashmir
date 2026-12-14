@@ -68,9 +68,13 @@ export async function getPayments(
   return rows.map(mapPayment);
 }
 
-export async function sendPayment(data: NewPaymentData): Promise<Payment> {
+export async function sendPayment(
+  data: NewPaymentData,
+  idempotencyKey: string = crypto.randomUUID(),
+): Promise<Payment> {
   const sentPayment = await requestJson<BackendPayment>("/api/payments/", {
     method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
     body: data,
   });
   return mapPayment(sentPayment);
