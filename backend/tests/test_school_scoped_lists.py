@@ -241,13 +241,22 @@ def test_school_owned_lists_lookups_and_writes_stay_within_school():
                     f"/api/payments/student/{student_b_id}", headers=headers
                 ).status_code == 404
 
+            assert client.post(
+                "/api/parents/",
+                headers=admin_headers,
+                json={
+                    "name": f"Extra School Field {suffix}",
+                    "phone": f"+918{int(suffix[8:16], 16) % 1_000_000_000:09d}",
+                    "school_id": school_b_id,
+                },
+            ).status_code == 422
+
             created_parent = client.post(
                 "/api/parents/",
                 headers=admin_headers,
                 json={
                     "name": f"Created Parent {suffix}",
                     "phone": f"+918{int(suffix[8:16], 16) % 1_000_000_000:09d}",
-                    "school_id": school_b_id,
                 },
             )
             if created_parent.status_code == 200:
@@ -268,12 +277,23 @@ def test_school_owned_lists_lookups_and_writes_stay_within_school():
                 "/api/students/",
                 headers=admin_headers,
                 json={
-                    "student_name": f"Wrong school parent {suffix}",
+                    "student_name": f"Extra school field {suffix}",
                     "phone": "+919876543210",
                     "grade": "1",
                     "tuition_fee": 1000,
                     "parent_id": parent_b_id,
                     "school_id": school_b_id,
+                },
+            ).status_code == 422
+            assert client.post(
+                "/api/students/",
+                headers=admin_headers,
+                json={
+                    "student_name": f"Wrong school parent {suffix}",
+                    "phone": "+919876543210",
+                    "grade": "1",
+                    "tuition_fee": 1000,
+                    "parent_id": parent_b_id,
                 },
             ).status_code == 404
             assert client.patch(

@@ -1,5 +1,6 @@
 from typing import TYPE_CHECKING, Optional
 
+from pydantic import ConfigDict
 from sqlalchemy import CheckConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
@@ -37,6 +38,8 @@ class StudentBlueprint(SQLModel, table=True):
 
 # For student update
 class StudentUpdate(SQLModel):
+    model_config = ConfigDict(extra="forbid")
+
     student_name: str | None = None
     parent_id: int | None = None
     phone: str | None = None
@@ -44,9 +47,12 @@ class StudentUpdate(SQLModel):
     tuition_fee: int | None = Field(default=None, gt=0)
     has_transport: bool | None = None
     transport_fee: int | None = Field(default=None, ge=0)
+    is_active: bool | None = None
 
 
 class StudentCreate(SQLModel):
+    model_config = ConfigDict(extra="forbid")
+
     parent_id: int | None = None
     student_name: str
     phone: str

@@ -33,9 +33,17 @@ router = APIRouter(
 def create_fees(payload: FeeCreate, session: SessionDep, current_user: CurrentUser):
     if current_user.school_id is None:
         raise HTTPException(status_code=403, detail="Admin is not assigned to a school")
-    student = session.get(StudentBlueprint, payload.student_id)
+    student = session.exec(
+        select(StudentBlueprint)
+        .where(StudentBlueprint.id == payload.student_id)
+        .with_for_update()
+    ).first()
     if not student or student.school_id != current_user.school_id:
         raise HTTPException(status_code=404, detail="Student not found")
+    if not student.is_active:
+        raise HTTPException(
+            status_code=409, detail="Cannot assign fee to an archived student"
+        )
     fee_data = payload.model_dump()
     fee_data["month"] = require_non_empty_text(payload.month, "Month")
     fee_data["fee_type"] = require_non_empty_text(payload.fee_type, "Fee type")
@@ -224,6 +232,7 @@ def assign_fees(
         select(StudentBlueprint).where(
             StudentBlueprint.grade == target_class,
             StudentBlueprint.school_id == current_user.school_id,
+            StudentBlueprint.is_active == True,
         )
     ).all()
     if not students:

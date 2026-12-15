@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 
 from app.database import SessionDep
@@ -56,6 +57,18 @@ def read_students(
     return paginate_query(session, statement, page, limit)
 
 
+def _ensure_active_parent(
+    parent_id: int, school_id: int, session: SessionDep
+) -> None:
+    parent = session.get(ParentBlueprint, parent_id)
+    if not parent or parent.school_id != school_id:
+        raise HTTPException(status_code=404, detail="Parent not found")
+    if not parent.is_active:
+        raise HTTPException(
+            status_code=409, detail="Cannot link student to an archived parent"
+        )
+
+
 @router.post(
     "/", response_model=StudentBlueprint, dependencies=[Depends(require_admin)]
 )
@@ -65,9 +78,7 @@ def create_student(
     if current_user.school_id is None:
         raise HTTPException(403, detail="Admin not assigned to a school")
     if payload.parent_id is not None:
-        parent = session.get(ParentBlueprint, payload.parent_id)
-        if not parent or parent.school_id != current_user.school_id:
-            raise HTTPException(status_code=404, detail="Parent not found")
+        _ensure_active_parent(payload.parent_id, current_user.school_id, session)
     student_data = payload.model_dump()
     student_data["student_name"] = require_non_empty_text(
         payload.student_name, "Student name"
@@ -103,7 +114,11 @@ def update_student(
     session: SessionDep,
     current_user: CurrentUser,
 ):
-    student_db = session.get(StudentBlueprint, student_id)
+    student_db = session.exec(
+        select(StudentBlueprint)
+        .where(StudentBlueprint.id == student_id)
+        .with_for_update()
+    ).first()
     if not student_db or student_db.school_id != current_user.school_id:
         raise HTTPException(status_code=404, detail="Student not found")
     student_data = student.model_dump(exclude_unset=True, exclude_none=True)
@@ -116,9 +131,10 @@ def update_student(
     if student_data.get("phone") is not None:
         student_data["phone"] = normalize_phone_or_400(student_data["phone"])
     if student_data.get("parent_id") is not None:
-        parent = session.get(ParentBlueprint, student_data["parent_id"])
-        if not parent or parent.school_id != current_user.school_id:
-            raise HTTPException(status_code=404, detail="Parent not found")
+        assert current_user.school_id is not None
+        _ensure_active_parent(
+            student_data["parent_id"], current_user.school_id, session
+        )
     student_db.sqlmodel_update(student_data)
     session.add(student_db)
     session.commit()
@@ -128,7 +144,11 @@ def update_student(
 
 @router.delete("/{student_id}", dependencies=[Depends(require_admin)])
 def delete_student(student_id: int, session: SessionDep, current_user: CurrentUser):
-    student = session.get(StudentBlueprint, student_id)
+    student = session.exec(
+        select(StudentBlueprint)
+        .where(StudentBlueprint.id == student_id)
+        .with_for_update()
+    ).first()
     if not student or student.school_id != current_user.school_id:
         raise HTTPException(status_code=404, detail="Item not found to be deleted")
     has_fee = session.exec(
@@ -149,7 +169,14 @@ def delete_student(student_id: int, session: SessionDep, current_user: CurrentUs
             detail="Cannot delete student with existing fee obligations or payments",
         )
     session.delete(student)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot delete student with existing fee obligations or payments",
+        )
     return {"Ok": True}
 
 

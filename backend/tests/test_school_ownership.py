@@ -32,7 +32,9 @@ def test_school_id_is_not_accepted_in_fee_or_payment_write_schemas():
 
 def test_new_fee_takes_school_id_from_its_student():
     session = Mock()
-    session.get.return_value = SimpleNamespace(id=123, school_id=9)
+    session.exec.return_value.first.return_value = SimpleNamespace(
+        id=123, school_id=9, is_active=True
+    )
     payload = fee_models.FeeCreate(
         student_id=123,
         fee_amount=1000,

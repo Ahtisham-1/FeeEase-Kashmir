@@ -456,6 +456,8 @@ def verify_phone_otp(
     if len(matching_parents) != 1:
         raise HTTPException(400, detail="Verification failed")
     parent = matching_parents[0]
+    if not parent.is_active:
+        raise HTTPException(400, detail="Verification failed")
     school = session.get(School, parent.school_id)
     if not school or not school.is_active:
         raise HTTPException(400, detail="Verification failed")

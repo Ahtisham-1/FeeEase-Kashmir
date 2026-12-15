@@ -1,5 +1,6 @@
 from typing import TYPE_CHECKING
 
+from pydantic import ConfigDict
 from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
@@ -25,10 +26,15 @@ class ParentBlueprint(SQLModel, table=True):
  
 # For Parent Update
 class ParentUpdate(SQLModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str | None = None
     phone: str | None = None
+    is_active: bool | None = None
 
 
 class ParentCreate(SQLModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str
     phone: str

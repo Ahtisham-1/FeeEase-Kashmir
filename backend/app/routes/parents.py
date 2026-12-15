@@ -1,10 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 
 from app.database import SessionDep
 from app.models.pagination import PaginatedResponse, paginate_query
 from app.models.parent import ParentBlueprint, ParentUpdate, ParentCreate
 from app.models.student import StudentBlueprint
+from app.models.user import User
 from app.security import (
     CurrentUser,
     normalize_phone_or_400,
@@ -38,7 +40,22 @@ def create_parent(
         name=name, phone=phone, school_id=current_user.school_id
     )
     session.add(parent)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        existing_parent = session.exec(
+            select(ParentBlueprint).where(
+                ParentBlueprint.phone == phone,
+                ParentBlueprint.school_id == current_user.school_id,
+            )
+        ).first()
+        if existing_parent:
+            return existing_parent
+        raise HTTPException(
+            status_code=409,
+            detail="Another parent with this phone already exists",
+        )
     session.refresh(parent)
     return parent
 
@@ -78,7 +95,11 @@ def read_one_parent(
 
 @router.delete("/{parent_id}")
 def delete_parent(parent_id: int, session: SessionDep, current_user: CurrentUser):
-    parent = session.get(ParentBlueprint, parent_id)
+    parent = session.exec(
+        select(ParentBlueprint)
+        .where(ParentBlueprint.id == parent_id)
+        .with_for_update()
+    ).first()
     if not parent or parent.school_id != current_user.school_id:
         raise HTTPException(status_code=404, detail="Parent not found to be deleted")
     has_student = session.exec(
@@ -91,8 +112,23 @@ def delete_parent(parent_id: int, session: SessionDep, current_user: CurrentUser
         raise HTTPException(
             status_code=409, detail="Cannot delete parent. Remove their students first."
         )
+    has_user = session.exec(
+        select(User).where(User.parent_id == parent_id)
+    ).first()
+    if has_user is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot delete parent linked to a user account.",
+        )
     session.delete(parent)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot delete parent with linked students or user accounts.",
+        )
     return {"Ok": True}
 
 
@@ -103,7 +139,11 @@ def update_parent(
     session: SessionDep,
     current_user: CurrentUser,
 ):
-    parent_db = session.get(ParentBlueprint, parent_id)
+    parent_db = session.exec(
+        select(ParentBlueprint)
+        .where(ParentBlueprint.id == parent_id)
+        .with_for_update()
+    ).first()
     if not parent_db or parent_db.school_id != current_user.school_id:
         raise HTTPException(status_code=404, detail="Parent not found")
     parent_data = parent.model_dump(exclude_unset=True, exclude_none=True)
@@ -128,6 +168,13 @@ def update_parent(
         parent_data["phone"] = normalized_phone
     parent_db.sqlmodel_update(parent_data)
     session.add(parent_db)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Another parent with this phone already exists",
+        )
     session.refresh(parent_db)
     return parent_db
