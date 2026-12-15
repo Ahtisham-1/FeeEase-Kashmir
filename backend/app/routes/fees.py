@@ -12,6 +12,7 @@ from app.models.fee import (
 )
 from app.models.pagination import PaginatedResponse, paginate_query
 from app.models.payment import Payment
+from app.models.payment_order import PaymentOrder
 from app.models.student import StudentBlueprint
 from app.security import (
     CurrentUser,
@@ -211,10 +212,16 @@ def delete_fees(
             Payment.school_id == current_user.school_id,
         )
     ).first()
-    if existing_payment is not None:
+    existing_order = session.exec(
+        select(PaymentOrder).where(
+            PaymentOrder.fee_id == fees_id,
+            PaymentOrder.school_id == current_user.school_id,
+        )
+    ).first()
+    if existing_payment is not None or existing_order is not None:
         raise HTTPException(
             status_code=409,
-            detail="Cannot delete fee that already has payments",
+            detail="Cannot delete fee that already has payments or payment orders",
         )
     if feeobligation.id is not None:
         record_audit_log(
@@ -235,7 +242,14 @@ def delete_fees(
             request_id=extract_request_id(request),
         )
     session.delete(feeobligation)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot delete fee that already has payments or payment orders",
+        )
     return {"Ok": True}
 
 

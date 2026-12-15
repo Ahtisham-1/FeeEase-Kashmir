@@ -14,6 +14,7 @@ from app.models.audit_log import AuditLog
 from app.models.fee import FeeObligation
 from app.models.parent import ParentBlueprint
 from app.models.payment import Payment
+from app.models.payment_order import PaymentOrder
 from app.models.phone_otp import PhoneOTP
 from app.models.school import School
 from app.models.student import StudentBlueprint
@@ -512,10 +513,20 @@ def test_historical_safety_preserves_financial_history_and_blocks_races():
             fee_type="tuition",
             fee_status="paid",
         )
-        session.add(fee)
+        order_only_fee = FeeObligation(
+            student_id=student.id,
+            school_id=school.id,
+            fee_amount=1500,
+            month="April",
+            academic_year=2027,
+            fee_type="tuition",
+            fee_status="pending",
+        )
+        session.add_all([fee, order_only_fee])
         session.commit()
         session.refresh(fee)
-        assert fee.id is not None
+        session.refresh(order_only_fee)
+        assert fee.id is not None and order_only_fee.id is not None
 
         payment = Payment(
             amount=2500,
@@ -525,17 +536,33 @@ def test_historical_safety_preserves_financial_history_and_blocks_races():
             school_id=school.id,
             status="SUCCESS",
         )
-        session.add(payment)
+        now = datetime.now(timezone.utc)
+        order = PaymentOrder(
+            school_id=school.id,
+            fee_id=order_only_fee.id,
+            user_id=parent_user.id,
+            expected_amount=1500,
+            currency="INR",
+            gateway_provider="razorpay",
+            gateway_order_id=f"order_guard_{suffix[:12]}",
+            status="EXPIRED",
+            created_at=now - timedelta(minutes=20),
+            expires_at=now - timedelta(minutes=5),
+        )
+        session.add_all([payment, order])
         session.commit()
         session.refresh(payment)
-        assert payment.id is not None
+        session.refresh(order)
+        assert payment.id is not None and order.id is not None
 
         school_id = school.id
         parent_id = parent.id
         student_id = student.id
         clean_student_id = clean_student.id
         fee_id = fee.id
+        order_only_fee_id = order_only_fee.id
         payment_id = payment.id
+        order_id = order.id
         user_ids = [admin.id, parent_user.id]
         admin_headers = {
             "Authorization": f"Bearer {create_access_token({'sub': admin.email})}"
@@ -556,6 +583,12 @@ def test_historical_safety_preserves_financial_history_and_blocks_races():
             assert (
                 client.delete(
                     f"/api/parents/{parent_id}", headers=admin_headers
+                ).status_code
+                == 409
+            )
+            assert (
+                client.delete(
+                    f"/api/fees/{order_only_fee_id}", headers=admin_headers
                 ).status_code
                 == 409
             )
@@ -596,7 +629,7 @@ def test_historical_safety_preserves_financial_history_and_blocks_races():
                     f"/api/students/student/{student_id}", headers=headers
                 )
                 assert fees_res.status_code == 200
-                assert [f["id"] for f in fees_res.json()] == [fee_id]
+                assert {f["id"] for f in fees_res.json()} == {fee_id, order_only_fee_id}
 
                 pays_res = client.get(
                     f"/api/payments/student/{student_id}", headers=headers
@@ -644,8 +677,10 @@ def test_historical_safety_preserves_financial_history_and_blocks_races():
             session.flush()
 
             for model, row_id in (
+                (PaymentOrder, order_id),
                 (Payment, payment_id),
                 (FeeObligation, fee_id),
+                (FeeObligation, order_only_fee_id),
                 (StudentBlueprint, student_id),
                 (StudentBlueprint, clean_student_id),
             ):
