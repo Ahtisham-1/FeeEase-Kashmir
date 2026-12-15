@@ -1,5 +1,6 @@
 from typing import TYPE_CHECKING, Optional
 
+from sqlalchemy import CheckConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
 if TYPE_CHECKING:
@@ -9,17 +10,29 @@ if TYPE_CHECKING:
 
 # Student blueprint
 class StudentBlueprint(SQLModel, table=True):
+    __table_args__ = (
+        CheckConstraint("tuition_fee > 0", name="ck_student_tuition_fee_positive"),
+        CheckConstraint(
+            "transport_fee >= 0", name="ck_student_transport_fee_non_negative"
+        ),
+    )
+
     id: int | None = Field(default=None, primary_key=True)
-    parent_id: int | None = Field(default=None, foreign_key="parentblueprint.id")
+    parent_id: int | None = Field(
+        default=None, foreign_key="parentblueprint.id", ondelete="RESTRICT"
+    )
     student_name: str
     phone: str
     grade: str
     tuition_fee: int
     has_transport: bool = False
     transport_fee: int = 0
+    is_active: bool = Field(
+        default=True, sa_column_kwargs={"server_default": "true"}
+    )
     parent: Optional["ParentBlueprint"] = Relationship(back_populates="students")
     feeobligation: list["FeeObligation"] = Relationship(back_populates="student")
-    school_id: int = Field(foreign_key="school.id")
+    school_id: int = Field(foreign_key="school.id", ondelete="RESTRICT")
 
 
 # For student update

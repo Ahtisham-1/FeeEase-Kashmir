@@ -646,21 +646,25 @@ def test_duplicate_parent_phone_is_rejected():
     token = create_access_token({"sub": email})
 
     with Session(engine) as session:
-        school = School(name="Duplicate parent test school")
-        session.add(school)
+        school_a = School(name="Duplicate parent test school A")
+        school_b = School(name="Duplicate parent test school B")
+        session.add_all([school_a, school_b])
         session.commit()
-        session.refresh(school)
-        assert school.id is not None
+        session.refresh(school_a)
+        session.refresh(school_b)
+        assert school_a.id is not None and school_b.id is not None
 
+        # Same phone across two different schools tests unlinked-user OTP ambiguity
+        # while honoring uq_parent_school_phone within a single school.
         first_parent = ParentBlueprint(
             name="First matching parent",
             phone=phone,
-            school_id=school.id,
+            school_id=school_a.id,
         )
         second_parent = ParentBlueprint(
             name="Second matching parent",
             phone=phone,
-            school_id=school.id,
+            school_id=school_b.id,
         )
         user = User(
             email=email,
@@ -687,7 +691,7 @@ def test_duplicate_parent_phone_is_rejected():
         session.refresh(phone_otp)
         assert phone_otp.id is not None
 
-        school_id = school.id
+        school_ids = [school_a.id, school_b.id]
         parent_ids = [first_parent.id, second_parent.id]
         user_id = user.id
         otp_id = phone_otp.id
@@ -721,7 +725,6 @@ def test_duplicate_parent_phone_is_rejected():
         with Session(engine) as session:
             saved_otp = session.get(PhoneOTP, otp_id)
             saved_user = session.get(User, user_id)
-            saved_school = session.get(School, school_id)
 
             if saved_otp is not None:
                 session.delete(saved_otp)
@@ -737,9 +740,11 @@ def test_duplicate_parent_phone_is_rejected():
                     session.delete(saved_parent)
                     session.flush()
 
-            if saved_school is not None:
-                session.delete(saved_school)
-                session.flush()
+            for school_id in school_ids:
+                saved_school = session.get(School, school_id)
+                if saved_school is not None:
+                    session.delete(saved_school)
+                    session.flush()
 
             session.commit()
 

@@ -6,7 +6,7 @@ from sqlalchemy import Column, DateTime
 
 class PhoneOTP(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
-    user_id: int = Field(foreign_key="user.id", index=True)
+    user_id: int = Field(foreign_key="user.id", index=True, ondelete="RESTRICT")
     phone: str = Field(index=True)
     otp_hash: str
     expires_at: datetime = Field(

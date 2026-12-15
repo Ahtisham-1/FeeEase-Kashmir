@@ -6,8 +6,12 @@ class User(SQLModel, table=True):
     email: str = Field(unique=True, index=True)
     hashed_password: str
     role: str = Field(default="parent")
-    parent_id: int | None = Field(default=None, foreign_key="parentblueprint.id")
-    school_id: int | None = Field(default=None, foreign_key="school.id")
+    parent_id: int | None = Field(
+        default=None, foreign_key="parentblueprint.id", ondelete="RESTRICT"
+    )
+    school_id: int | None = Field(
+        default=None, foreign_key="school.id", ondelete="RESTRICT"
+    )
 
 
 # Public signup accepts only email and password; backend forces role="parent".
