@@ -2,13 +2,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlmodel import col, select
 
 from app.database import SessionDep
-from app.models.fee import FeeObligation
+from app.models.fee import FeeObligation, FeeResponse
 from app.models.pagination import PaginatedResponse, paginate_query
 from app.models.parent import ParentBlueprint
 from app.models.payment import Payment
 from app.models.student import StudentBlueprint, StudentUpdate, StudentCreate
 from app.security import (
     CurrentUser,
+    get_authorized_student,
     get_current_user,
     normalize_phone_or_400,
     require_admin,
@@ -88,16 +89,7 @@ def create_student(
 def read_one_student(
     student_id: int, session: SessionDep, current_user: CurrentUser
 ) -> StudentBlueprint:
-    student = session.get(StudentBlueprint, student_id)
-    if not student or student.school_id != current_user.school_id:
-        raise HTTPException(status_code=404, detail="Student not found")
-    if current_user.role == "admin":
-        return student
-    if current_user.role == "parent" and current_user.parent_id != student.parent_id:
-        raise HTTPException(
-            status_code=403, detail="You cannot access another students details"
-        )
-    return student
+    return get_authorized_student(student_id, session, current_user)
 
 
 @router.patch(
@@ -161,17 +153,9 @@ def delete_student(student_id: int, session: SessionDep, current_user: CurrentUs
     return {"Ok": True}
 
 
-@router.get("/student/{student_id}", response_model=list[FeeObligation])
+@router.get("/student/{student_id}", response_model=list[FeeResponse])
 def read_student_fees(student_id: int, session: SessionDep, current_user: CurrentUser):
-    student = session.get(StudentBlueprint, student_id)
-    if not student:
-        raise HTTPException(status_code=404, detail="Student Fee detail not found")
-    if student.school_id != current_user.school_id:
-        raise HTTPException(status_code=404, detail="Student Fee detail not found")
-    if current_user.role == "parent" and current_user.parent_id != student.parent_id:
-        raise HTTPException(
-            status_code=403, detail="Forbidden you cannot read this data"
-        )
+    get_authorized_student(student_id, session, current_user)
     fees = session.exec(
         select(FeeObligation).where(
             FeeObligation.student_id == student_id,

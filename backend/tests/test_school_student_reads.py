@@ -159,3 +159,100 @@ def test_admin_student_reads_stay_inside_their_school():
                 if school is not None:
                     session.delete(school)
             session.commit()
+
+
+def test_unlinked_parent_and_unexpected_role_cannot_read_unlinked_student():
+    suffix = uuid4().hex
+    school = School(name=f"IDOR test {suffix}")
+
+    with Session(engine) as session:
+        session.add(school)
+        session.commit()
+        session.refresh(school)
+
+        unlinked_parent = User(
+            email=f"unlinked-parent-{suffix}@example.com",
+            hashed_password="not-used",
+            role="parent",
+            parent_id=None,
+            school_id=school.id,
+        )
+        staff_user = User(
+            email=f"staff-{suffix}@example.com",
+            hashed_password="not-used",
+            role="staff",
+            parent_id=None,
+            school_id=school.id,
+        )
+        unlinked_student = StudentBlueprint(
+            student_name=f"Unlinked Student {suffix}",
+            phone=f"+912{suffix[:9]}",
+            grade="2",
+            tuition_fee=1200,
+            parent_id=None,
+            school_id=school.id,
+        )
+        session.add_all([unlinked_parent, staff_user, unlinked_student])
+        session.commit()
+        session.refresh(unlinked_parent)
+        session.refresh(staff_user)
+        session.refresh(unlinked_student)
+
+        fee = FeeObligation(
+            student_id=unlinked_student.id,
+            school_id=school.id,
+            fee_amount=1200,
+            month="February",
+            academic_year=2026,
+            fee_type="tuition",
+        )
+        session.add(fee)
+        session.commit()
+        session.refresh(fee)
+
+        school_id = school.id
+        student_id = unlinked_student.id
+        fee_id = fee.id
+        user_ids = [unlinked_parent.id, staff_user.id]
+        parent_headers = {
+            "Authorization": f"Bearer {create_access_token({'sub': unlinked_parent.email})}"
+        }
+        staff_headers = {
+            "Authorization": f"Bearer {create_access_token({'sub': staff_user.email})}"
+        }
+
+    try:
+        with TestClient(app) as client:
+            for headers in (parent_headers, staff_headers):
+                assert (
+                    client.get(f"/api/students/{student_id}", headers=headers).status_code
+                    == 403
+                )
+                assert (
+                    client.get(
+                        f"/api/students/student/{student_id}", headers=headers
+                    ).status_code
+                    == 403
+                )
+    finally:
+        with Session(engine) as session:
+            saved_fee = session.get(FeeObligation, fee_id)
+            if saved_fee is not None:
+                session.delete(saved_fee)
+            session.flush()
+
+            saved_student = session.get(StudentBlueprint, student_id)
+            if saved_student is not None:
+                session.delete(saved_student)
+            session.flush()
+
+            for user_id in user_ids:
+                saved_user = session.get(User, user_id)
+                if saved_user is not None:
+                    session.delete(saved_user)
+            session.flush()
+
+            saved_school = session.get(School, school_id)
+            if saved_school is not None:
+                session.delete(saved_school)
+            session.commit()

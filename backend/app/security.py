@@ -17,6 +17,7 @@ from sqlmodel import Session, col, delete, select
 from app.database import SessionDep
 from app.models.revoked_token import RevokedToken
 from app.models.school import School
+from app.models.student import StudentBlueprint
 from app.models.user import User
 
 load_dotenv()
@@ -184,6 +185,32 @@ def require_parent(current_parent: CurrentUser) -> User:
             status_code=403, detail="You need to be an parent for this feature to run"
         )
     return current_parent
+
+
+def require_student_access(student: StudentBlueprint, current_user: User) -> None:
+    """Allow only an admin or the linked parent of this student."""
+    if current_user.role not in {"admin", "parent"}:
+        raise HTTPException(status_code=403, detail="Forbidden")
+    # Require a non-null parent_id so None == None never leaks unlinked students.
+    if current_user.role == "parent" and (
+        current_user.parent_id is None or current_user.parent_id != student.parent_id
+    ):
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+
+def get_authorized_student(
+    student_id: int, session: Session, current_user: User
+) -> StudentBlueprint:
+    """Fetch a student in current_user's school and enforce student access."""
+    student = session.get(StudentBlueprint, student_id)
+    if (
+        not student
+        or current_user.school_id is None
+        or student.school_id != current_user.school_id
+    ):
+        raise HTTPException(status_code=404, detail="Student not found")
+    require_student_access(student, current_user)
+    return student
 
 
 # OTP Generator function

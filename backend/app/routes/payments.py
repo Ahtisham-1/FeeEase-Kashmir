@@ -38,7 +38,14 @@ from app.rate_limiter import (
     check_rate_limit,
     get_client_ip,
 )
-from app.security import CurrentUser, get_current_user, require_admin, require_non_empty_text
+from app.security import (
+    CurrentUser,
+    get_authorized_student,
+    get_current_user,
+    require_admin,
+    require_non_empty_text,
+    require_student_access,
+)
 from app.services.audit import extract_request_id, record_audit_log
 from app.services.fee_state import compute_fee_status
 from app.services.payment_settlement import settle_gateway_payment
@@ -128,12 +135,7 @@ def _load_locked_fee_and_student(
         or student.school_id != current_user.school_id
     ):
         raise HTTPException(status_code=404, detail="Fee record not found")
-    if current_user.role not in {"admin", "parent"}:
-        raise HTTPException(403, detail="Forbidden")
-    if current_user.role == "parent" and (
-        current_user.parent_id is None or current_user.parent_id != student.parent_id
-    ):
-        raise HTTPException(403, detail="Forbidden")
+    require_student_access(student, current_user)
     if payment_db.id is None:
         raise HTTPException(500, detail="Fee record has no database ID")
     return payment_db, student
@@ -264,12 +266,7 @@ def verify_payment_order(
         or student.school_id != current_user.school_id
     ):
         raise HTTPException(404, detail="Payment order not found")
-    if current_user.role not in {"admin", "parent"}:
-        raise HTTPException(403, detail="Forbidden")
-    if current_user.role == "parent" and (
-        current_user.parent_id is None or current_user.parent_id != student.parent_id
-    ):
-        raise HTTPException(403, detail="Forbidden")
+    require_student_access(student, current_user)
     if not order.gateway_order_id or order.id is None or fee_db.id is None:
         raise HTTPException(400, detail="Payment order has no gateway order ID")
 
@@ -606,15 +603,7 @@ def read_all_payments(
 def read_student_payments(
     student_id: int, session: SessionDep, current_user: CurrentUser
 ):
-    student = session.get(StudentBlueprint, student_id)
-    if not student or student.school_id != current_user.school_id:
-        raise HTTPException(status_code=404, detail="Student Payment detail not found")
-    if current_user.role not in {"admin", "parent"}:
-        raise HTTPException(status_code=403, detail="Forbidden you cannot access this ")
-    if current_user.role == "parent" and (
-        current_user.parent_id is None or current_user.parent_id != student.parent_id
-    ):
-        raise HTTPException(status_code=403, detail="Forbidden you cannot access this ")
+    get_authorized_student(student_id, session, current_user)
     payments = session.exec(
         select(Payment).where(
             Payment.student_id == student_id,

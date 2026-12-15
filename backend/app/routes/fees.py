@@ -18,6 +18,7 @@ from app.security import (
     get_current_user,
     require_admin,
     require_non_empty_text,
+    require_student_access,
 )
 from app.services.audit import extract_request_id, record_audit_log
 from app.services.fee_state import FeeStatus, validate_fee_patch
@@ -106,12 +107,7 @@ def read_one_fees(
         or student.school_id != current_user.school_id
     ):
         raise HTTPException(status_code=404, detail="Fees detail not found")
-    if current_user.role not in {"admin", "parent"}:
-        raise HTTPException(status_code=403, detail="Forbidden details")
-    if current_user.role == "parent" and (
-        current_user.parent_id is None or current_user.parent_id != student.parent_id
-    ):
-        raise HTTPException(status_code=403, detail="Forbidden details")
+    require_student_access(student, current_user)
     return feeobligation
 
 
