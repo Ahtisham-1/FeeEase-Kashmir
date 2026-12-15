@@ -1,4 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from threading import Barrier
 from uuid import uuid4
 
 import pytest
@@ -11,6 +13,7 @@ from app.main import app
 from app.models.audit_log import AuditLog
 from app.models.fee import FeeObligation
 from app.models.parent import ParentBlueprint
+from app.models.payment import Payment
 from app.models.phone_otp import PhoneOTP
 from app.models.school import School
 from app.models.student import StudentBlueprint
@@ -440,4 +443,229 @@ def test_archive_deletion_locks_and_extra_forbid_rules():
             saved_school = session.get(School, school_id)
             if saved_school is not None:
                 session.delete(saved_school)
+            session.commit()
+
+
+def test_historical_safety_preserves_financial_history_and_blocks_races():
+    suffix = uuid4().hex
+    phone = f"+916{int(suffix[:9], 16) % 1_000_000_000:09d}"
+
+    with Session(engine) as session:
+        school = School(name=f"Historical safety {suffix}")
+        session.add(school)
+        session.commit()
+        session.refresh(school)
+        assert school.id is not None
+
+        admin = User(
+            email=f"hist-admin-{suffix}@example.com",
+            hashed_password="not-used",
+            role="admin",
+            school_id=school.id,
+        )
+        parent = ParentBlueprint(
+            name=f"Hist Parent {suffix}",
+            phone=phone,
+            school_id=school.id,
+        )
+        session.add_all([admin, parent])
+        session.commit()
+        session.refresh(admin)
+        session.refresh(parent)
+        assert parent.id is not None
+
+        parent_user = User(
+            email=f"hist-parent-{suffix}@example.com",
+            hashed_password="not-used",
+            role="parent",
+            parent_id=parent.id,
+            school_id=school.id,
+        )
+        student = StudentBlueprint(
+            student_name=f"Hist Student {suffix}",
+            phone=phone,
+            grade="4",
+            tuition_fee=2500,
+            parent_id=parent.id,
+            school_id=school.id,
+        )
+        clean_student = StudentBlueprint(
+            student_name=f"Clean Student {suffix}",
+            phone=phone,
+            grade="4",
+            tuition_fee=2500,
+            school_id=school.id,
+        )
+        session.add_all([parent_user, student, clean_student])
+        session.commit()
+        session.refresh(parent_user)
+        session.refresh(student)
+        session.refresh(clean_student)
+        assert student.id is not None and clean_student.id is not None
+
+        fee = FeeObligation(
+            student_id=student.id,
+            school_id=school.id,
+            fee_amount=2500,
+            month="March",
+            academic_year=2027,
+            fee_type="tuition",
+            fee_status="paid",
+        )
+        session.add(fee)
+        session.commit()
+        session.refresh(fee)
+        assert fee.id is not None
+
+        payment = Payment(
+            amount=2500,
+            date_time="2027-03-05T10:00:00Z",
+            fee_id=fee.id,
+            student_id=student.id,
+            school_id=school.id,
+            status="SUCCESS",
+        )
+        session.add(payment)
+        session.commit()
+        session.refresh(payment)
+        assert payment.id is not None
+
+        school_id = school.id
+        parent_id = parent.id
+        student_id = student.id
+        clean_student_id = clean_student.id
+        fee_id = fee.id
+        payment_id = payment.id
+        user_ids = [admin.id, parent_user.id]
+        admin_headers = {
+            "Authorization": f"Bearer {create_access_token({'sub': admin.email})}"
+        }
+        parent_headers = {
+            "Authorization": f"Bearer {create_access_token({'sub': parent_user.email})}"
+        }
+
+    try:
+        with TestClient(app) as client:
+            # Paid student and parent with children cannot be deleted (409).
+            assert (
+                client.delete(
+                    f"/api/students/{student_id}", headers=admin_headers
+                ).status_code
+                == 409
+            )
+            assert (
+                client.delete(
+                    f"/api/parents/{parent_id}", headers=admin_headers
+                ).status_code
+                == 409
+            )
+
+            # Invalid foreign key fails safely via API (404).
+            assert (
+                client.post(
+                    "/api/students/",
+                    headers=admin_headers,
+                    json={
+                        "student_name": "Bad FK",
+                        "phone": phone,
+                        "grade": "4",
+                        "tuition_fee": 1000,
+                        "parent_id": 99999999,
+                    },
+                ).status_code
+                == 404
+            )
+
+            # Archive student -> fee & payment history stay intact for admin and parent.
+            assert (
+                client.patch(
+                    f"/api/students/{student_id}",
+                    headers=admin_headers,
+                    json={"is_active": False},
+                ).status_code
+                == 200
+            )
+            for headers in (admin_headers, parent_headers):
+                student_res = client.get(
+                    f"/api/students/{student_id}", headers=headers
+                )
+                assert student_res.status_code == 200
+                assert student_res.json()["is_active"] is False
+
+                fees_res = client.get(
+                    f"/api/students/student/{student_id}", headers=headers
+                )
+                assert fees_res.status_code == 200
+                assert [f["id"] for f in fees_res.json()] == [fee_id]
+
+                pays_res = client.get(
+                    f"/api/payments/student/{student_id}", headers=headers
+                )
+                assert pays_res.status_code == 200
+                assert [p["id"] for p in pays_res.json()] == [payment_id]
+
+            # Concurrent delete on same unreferenced student: one 200, one 404, zero 500s.
+            barrier = Barrier(2)
+
+            def _delete_clean_student() -> int:
+                barrier.wait(timeout=5)
+                return client.delete(
+                    f"/api/students/{clean_student_id}", headers=admin_headers
+                ).status_code
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(_delete_clean_student)
+                second = pool.submit(_delete_clean_student)
+                statuses = sorted([first.result(), second.result()])
+            assert statuses == [200, 404]
+
+        # Direct DB invalid FK and paid payment stay protected by Postgres.
+        with Session(engine) as session:
+            session.add(
+                StudentBlueprint(
+                    student_name="Orphan School",
+                    phone=phone,
+                    grade="4",
+                    tuition_fee=1000,
+                    school_id=99999999,
+                )
+            )
+            with pytest.raises(IntegrityError):
+                session.commit()
+            session.rollback()
+
+            assert session.get(Payment, payment_id) is not None
+    finally:
+        with Session(engine) as session:
+            for audit in session.exec(
+                select(AuditLog).where(AuditLog.school_id == school_id)
+            ).all():
+                session.delete(audit)
+            session.flush()
+
+            for model, row_id in (
+                (Payment, payment_id),
+                (FeeObligation, fee_id),
+                (StudentBlueprint, student_id),
+                (StudentBlueprint, clean_student_id),
+            ):
+                row = session.get(model, row_id)
+                if row is not None:
+                    session.delete(row)
+            session.flush()
+
+            for uid in user_ids:
+                u = session.get(User, uid)
+                if u is not None:
+                    session.delete(u)
+            session.flush()
+
+            p = session.get(ParentBlueprint, parent_id)
+            if p is not None:
+                session.delete(p)
+            session.flush()
+
+            s = session.get(School, school_id)
+            if s is not None:
+                session.delete(s)
             session.commit()
