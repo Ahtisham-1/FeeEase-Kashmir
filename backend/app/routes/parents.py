@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 
@@ -13,6 +13,7 @@ from app.security import (
     require_admin,
     require_non_empty_text,
 )
+from app.services.audit import extract_request_id, record_audit_log
 
 router = APIRouter(
     prefix="/api/parents", tags=["Parents"], dependencies=[Depends(require_admin)]
@@ -94,7 +95,9 @@ def read_one_parent(
 
 
 @router.delete("/{parent_id}")
-def delete_parent(parent_id: int, session: SessionDep, current_user: CurrentUser):
+def delete_parent(
+    parent_id: int, session: SessionDep, current_user: CurrentUser, request: Request
+):
     parent = session.exec(
         select(ParentBlueprint)
         .where(ParentBlueprint.id == parent_id)
@@ -120,6 +123,21 @@ def delete_parent(parent_id: int, session: SessionDep, current_user: CurrentUser
             status_code=409,
             detail="Cannot delete parent linked to a user account.",
         )
+    if parent.id is not None:
+        record_audit_log(
+            session,
+            school_id=parent.school_id,
+            actor_user_id=current_user.id,
+            action="parent.deleted",
+            entity_type="parent",
+            entity_id=parent.id,
+            before_data={
+                "name": parent.name,
+                "phone": parent.phone,
+                "is_active": parent.is_active,
+            },
+            request_id=extract_request_id(request),
+        )
     session.delete(parent)
     try:
         session.commit()
@@ -138,6 +156,7 @@ def update_parent(
     parent: ParentUpdate,
     session: SessionDep,
     current_user: CurrentUser,
+    request: Request,
 ):
     parent_db = session.exec(
         select(ParentBlueprint)
@@ -146,6 +165,7 @@ def update_parent(
     ).first()
     if not parent_db or parent_db.school_id != current_user.school_id:
         raise HTTPException(status_code=404, detail="Parent not found")
+    was_active = parent_db.is_active
     parent_data = parent.model_dump(exclude_unset=True, exclude_none=True)
     if parent_data.get("name") is not None:
         parent_data["name"] = require_non_empty_text(
@@ -168,6 +188,18 @@ def update_parent(
         parent_data["phone"] = normalized_phone
     parent_db.sqlmodel_update(parent_data)
     session.add(parent_db)
+    if parent_db.id is not None and parent_db.is_active != was_active:
+        record_audit_log(
+            session,
+            school_id=parent_db.school_id,
+            actor_user_id=current_user.id,
+            action="parent.archived" if not parent_db.is_active else "parent.restored",
+            entity_type="parent",
+            entity_id=parent_db.id,
+            before_data={"is_active": was_active},
+            after_data={"is_active": parent_db.is_active},
+            request_id=extract_request_id(request),
+        )
     try:
         session.commit()
     except IntegrityError:

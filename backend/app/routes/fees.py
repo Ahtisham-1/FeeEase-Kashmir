@@ -193,7 +193,9 @@ def update_fees(
 
 
 @router.delete("/{fees_id}", dependencies=[Depends(require_admin)])
-def delete_fees(fees_id: int, session: SessionDep, current_user: CurrentUser):
+def delete_fees(
+    fees_id: int, session: SessionDep, current_user: CurrentUser, request: Request
+):
     feeobligation = session.exec(
         select(FeeObligation)
         .where(FeeObligation.id == fees_id)
@@ -213,6 +215,24 @@ def delete_fees(fees_id: int, session: SessionDep, current_user: CurrentUser):
         raise HTTPException(
             status_code=409,
             detail="Cannot delete fee that already has payments",
+        )
+    if feeobligation.id is not None:
+        record_audit_log(
+            session,
+            school_id=feeobligation.school_id,
+            actor_user_id=current_user.id,
+            action="fee.deleted",
+            entity_type="fee_obligation",
+            entity_id=feeobligation.id,
+            before_data={
+                "student_id": feeobligation.student_id,
+                "fee_amount": feeobligation.fee_amount,
+                "month": feeobligation.month,
+                "academic_year": feeobligation.academic_year,
+                "fee_type": feeobligation.fee_type,
+                "fee_status": feeobligation.fee_status,
+            },
+            request_id=extract_request_id(request),
         )
     session.delete(feeobligation)
     session.commit()

@@ -8,6 +8,7 @@ from sqlmodel import Session, select
 
 from app.database import engine
 from app.main import app
+from app.models.audit_log import AuditLog
 from app.models.fee import FeeObligation
 from app.models.parent import ParentBlueprint
 from app.models.phone_otp import PhoneOTP
@@ -349,8 +350,65 @@ def test_archive_deletion_locks_and_extra_forbid_rules():
                 ).status_code
                 == 400
             )
+
+            # Verify archive audit entries and delete clean records with audit trail.
+            with Session(engine) as session:
+                archive_actions = {
+                    row.action
+                    for row in session.exec(
+                        select(AuditLog).where(AuditLog.school_id == school_id)
+                    ).all()
+                }
+            assert "student.archived" in archive_actions
+            assert "parent.archived" in archive_actions
+
+            # Delete clean fee (for active student) and unlinked archived parent -> audited.
+            with Session(engine) as session:
+                active_fee = session.exec(
+                    select(FeeObligation).where(
+                        FeeObligation.student_id == active_student_id
+                    )
+                ).first()
+                assert active_fee is not None and active_fee.id is not None
+                active_fee_id = active_fee.id
+
+            assert (
+                client.delete(
+                    f"/api/fees/{active_fee_id}", headers=admin_headers
+                ).status_code
+                == 200
+            )
+            assert (
+                client.delete(
+                    f"/api/students/{active_student_id}", headers=admin_headers
+                ).status_code
+                == 200
+            )
+            assert (
+                client.delete(
+                    f"/api/parents/{archived_parent_id}", headers=admin_headers
+                ).status_code
+                == 200
+            )
+
+            with Session(engine) as session:
+                delete_actions = [
+                    row.action
+                    for row in session.exec(
+                        select(AuditLog).where(AuditLog.school_id == school_id)
+                    ).all()
+                ]
+            assert "fee.deleted" in delete_actions
+            assert "student.deleted" in delete_actions
+            assert "parent.deleted" in delete_actions
     finally:
         with Session(engine) as session:
+            for audit in session.exec(
+                select(AuditLog).where(AuditLog.school_id == school_id)
+            ).all():
+                session.delete(audit)
+            session.flush()
+
             fees = session.exec(
                 select(FeeObligation).where(FeeObligation.school_id == school_id)
             ).all()

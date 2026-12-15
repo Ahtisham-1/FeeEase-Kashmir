@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 
@@ -16,6 +16,7 @@ from app.security import (
     require_admin,
     require_non_empty_text,
 )
+from app.services.audit import extract_request_id, record_audit_log
 
 router = APIRouter(
     prefix="/api/students", tags=["Students"], dependencies=[Depends(get_current_user)]
@@ -113,6 +114,7 @@ def update_student(
     student: StudentUpdate,
     session: SessionDep,
     current_user: CurrentUser,
+    request: Request,
 ):
     student_db = session.exec(
         select(StudentBlueprint)
@@ -121,6 +123,7 @@ def update_student(
     ).first()
     if not student_db or student_db.school_id != current_user.school_id:
         raise HTTPException(status_code=404, detail="Student not found")
+    was_active = student_db.is_active
     student_data = student.model_dump(exclude_unset=True, exclude_none=True)
     if student_data.get("student_name") is not None:
         student_data["student_name"] = require_non_empty_text(
@@ -137,13 +140,27 @@ def update_student(
         )
     student_db.sqlmodel_update(student_data)
     session.add(student_db)
+    if student_db.id is not None and student_db.is_active != was_active:
+        record_audit_log(
+            session,
+            school_id=student_db.school_id,
+            actor_user_id=current_user.id,
+            action="student.archived" if not student_db.is_active else "student.restored",
+            entity_type="student",
+            entity_id=student_db.id,
+            before_data={"is_active": was_active},
+            after_data={"is_active": student_db.is_active},
+            request_id=extract_request_id(request),
+        )
     session.commit()
     session.refresh(student_db)
     return student_db
 
 
 @router.delete("/{student_id}", dependencies=[Depends(require_admin)])
-def delete_student(student_id: int, session: SessionDep, current_user: CurrentUser):
+def delete_student(
+    student_id: int, session: SessionDep, current_user: CurrentUser, request: Request
+):
     student = session.exec(
         select(StudentBlueprint)
         .where(StudentBlueprint.id == student_id)
@@ -167,6 +184,23 @@ def delete_student(student_id: int, session: SessionDep, current_user: CurrentUs
         raise HTTPException(
             status_code=409,
             detail="Cannot delete student with existing fee obligations or payments",
+        )
+    if student.id is not None:
+        record_audit_log(
+            session,
+            school_id=student.school_id,
+            actor_user_id=current_user.id,
+            action="student.deleted",
+            entity_type="student",
+            entity_id=student.id,
+            before_data={
+                "student_name": student.student_name,
+                "phone": student.phone,
+                "grade": student.grade,
+                "parent_id": student.parent_id,
+                "is_active": student.is_active,
+            },
+            request_id=extract_request_id(request),
         )
     session.delete(student)
     try:
