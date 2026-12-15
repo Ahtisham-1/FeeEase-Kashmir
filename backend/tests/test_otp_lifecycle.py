@@ -1,6 +1,11 @@
+import hashlib
+import hmac
+
 # Import TestClient to make real HTTP requests to our FastAPI app
 # Import pytest's monkeypatch fixture for mocking functions
 import pytest
+
+from app.adapters.payment_gateway import GatewayPaymentSnapshot
 
 # Import database engine for connecting to PostgreSQL
 from app.database import engine
@@ -196,7 +201,7 @@ def test_full_parent_registration_to_payment_flow(monkeypatch):
             session.refresh(student)
             student_id = student.id
 
-            # Create a pending fee obligation for that student
+            # Create two pending fees for that student (direct + checkout order verify)
             fee = FeeObligation(
                 student_id=student_id,
                 school_id=school_id,
@@ -206,10 +211,21 @@ def test_full_parent_registration_to_payment_flow(monkeypatch):
                 fee_type="tuition",
                 fee_status="pending",
             )
-            session.add(fee)
+            order_fee = FeeObligation(
+                student_id=student_id,
+                school_id=school_id,
+                fee_amount=1500,
+                month="February",
+                academic_year=2026,
+                fee_type="tuition",
+                fee_status="pending",
+            )
+            session.add_all([fee, order_fee])
             session.commit()
             session.refresh(fee)
+            session.refresh(order_fee)
             fee_id = fee.id
+            order_fee_id = order_fee.id
 
         # Call GET /api/students/ with parent's token
         students_resp = client.get("/api/students/", headers=auth_header)
@@ -224,9 +240,9 @@ def test_full_parent_registration_to_payment_flow(monkeypatch):
         fees_resp = client.get("/api/fees/", headers=auth_header)
         assert fees_resp.status_code == 200
         fees_page = fees_resp.json()
-        assert fees_page["total"] == 1
+        assert fees_page["total"] == 2
         fees = fees_page["data"]
-        assert len(fees) == 1
+        assert len(fees) == 2
         assert fees[0]["fee_amount"] == 1000
         assert fees[0]["school_id"] == school_id
 
@@ -244,6 +260,61 @@ def test_full_parent_registration_to_payment_flow(monkeypatch):
         assert payment_resp.status_code == 200
         assert payment_resp.json()["student_id"] == student_id
         assert payment_resp.json()["school_id"] == school_id
+
+        # ===== STEP 8: PaymentOrder Create -> Verify -> Payment History =====
+        key_secret = "rzp_lifecycle_secret"
+        gateway_payment_id = "pay_lifecycle_order_001"
+        monkeypatch.setenv("ALLOW_SIMULATED_PAYMENTS", "false")
+        monkeypatch.setenv("RAZORPAY_KEY_ID", "rzp_lifecycle_id")
+        monkeypatch.setenv("RAZORPAY_KEY_SECRET", key_secret)
+
+        order_resp = client.post(
+            "/api/payments/orders",
+            headers=auth_header,
+            json={"fee_id": order_fee_id},
+        )
+        assert order_resp.status_code == 200
+        order_body = order_resp.json()
+        order_id = order_body["id"]
+        gateway_order_id = order_body["gateway_order_id"]
+        assert order_body["expected_amount"] == 1500
+        assert order_body["status"] == "CREATED"
+
+        monkeypatch.setattr(
+            "app.routes.payments.fetch_gateway_payment",
+            lambda provider, payment_id: GatewayPaymentSnapshot(
+                gateway_provider=provider,
+                gateway_order_id=gateway_order_id,
+                gateway_payment_id=payment_id,
+                amount_inr=1500,
+                currency="INR",
+                status="captured",
+            ),
+        )
+        valid_sig = hmac.new(
+            key_secret.encode("utf-8"),
+            f"{gateway_order_id}|{gateway_payment_id}".encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        verify_order_resp = client.post(
+            f"/api/payments/orders/{order_id}/verify",
+            headers=auth_header,
+            json={
+                "gateway_payment_id": gateway_payment_id,
+                "gateway_signature": valid_sig,
+            },
+        )
+        assert verify_order_resp.status_code == 200
+        assert verify_order_resp.json()["status"] == "SUCCESS"
+        assert verify_order_resp.json()["amount"] == 1500
+
+        history_resp = client.get(
+            f"/api/payments/student/{student_id}", headers=auth_header
+        )
+        assert history_resp.status_code == 200
+        history = history_resp.json()
+        assert len(history) == 2
+        assert sorted(row["amount"] for row in history) == [1000, 1500]
 
     finally:
         # Always run cleanup, even if test fails
