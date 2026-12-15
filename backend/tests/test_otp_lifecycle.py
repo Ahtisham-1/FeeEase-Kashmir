@@ -105,13 +105,12 @@ def test_full_parent_registration_to_payment_flow(monkeypatch):
         monkeypatch.setattr(auth, "send_otp_email", mock_send_email)
 
         # ===== STEP 1: Register with email =====
-        # Call the register endpoint with email, password, role
+        # Call the register endpoint with email and password
         register_resp = client.post(
             "/api/auth/register",
             json={
                 "email": "lifecycle@test.com",
                 "password": "password123",
-                "role": "parent",
             },
         )
         # Should return 200: created PendingRegistration + "sent" email OTP

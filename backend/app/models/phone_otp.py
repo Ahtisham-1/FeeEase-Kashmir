@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from sqlmodel import Field, SQLModel
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Column, DateTime
 
 
@@ -21,9 +21,13 @@ class PhoneOTP(SQLModel, table=True):
 
 
 class PhoneOTPRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     phone: str
 
 
 class PhoneOTPVerifyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     phone: str
     otp_code: str

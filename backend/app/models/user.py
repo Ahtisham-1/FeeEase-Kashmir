@@ -1,7 +1,18 @@
+from pydantic import ConfigDict
+from sqlalchemy import Index, text
 from sqlmodel import Field, SQLModel
 
 
 class User(SQLModel, table=True):
+    __table_args__ = (
+        Index(
+            "uq_user_parent_id_not_null",
+            "parent_id",
+            unique=True,
+            postgresql_where=text("parent_id IS NOT NULL"),
+        ),
+    )
+
     id: int | None = Field(default=None, primary_key=True)
     email: str = Field(unique=True, index=True)
     hashed_password: str
@@ -16,12 +27,16 @@ class User(SQLModel, table=True):
 
 # Public signup accepts only email and password; backend forces role="parent".
 class UserRegister(SQLModel):
+    model_config = ConfigDict(extra="forbid")
+
     email: str
     password: str
 
 
 # Admin-only creation input; backend derives school_id from the logged-in admin.
 class AdminCreate(SQLModel):
+    model_config = ConfigDict(extra="forbid")
+
     email: str
     password: str
 

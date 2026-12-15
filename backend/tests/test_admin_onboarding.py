@@ -8,6 +8,7 @@ from sqlmodel import Session, select
 
 from app.database import engine
 from app.main import app
+from app.models.audit_log import AuditLog
 from app.models.email_otp import OTP
 from app.models.pending_registration import PendingRegistration
 from app.models.rate_limit import RateLimitEvent
@@ -99,13 +100,24 @@ def test_controlled_admin_onboarding_privilege_boundaries(monkeypatch):
 
     try:
         with TestClient(app) as client:
+            assert (
+                client.post(
+                    "/api/auth/register",
+                    json={
+                        "email": signup_email,
+                        "password": "password123",
+                        "role": "admin",
+                        "school_id": school_b_id,
+                    },
+                ).status_code
+                == 422
+            )
+
             register_response = client.post(
                 "/api/auth/register",
                 json={
                     "email": signup_email,
                     "password": "password123",
-                    "role": "admin",
-                    "school_id": school_b_id,
                 },
             )
             assert register_response.status_code == 200
@@ -135,6 +147,18 @@ def test_controlled_admin_onboarding_privilege_boundaries(monkeypatch):
                 ).status_code
                 == 403
             )
+            assert (
+                client.post(
+                    "/api/auth/admins",
+                    headers={"Authorization": f"Bearer {admin_a_token}"},
+                    json={
+                        "email": new_admin_email,
+                        "password": "password123",
+                        "school_id": school_b_id,
+                    },
+                ).status_code
+                == 422
+            )
 
             created_response = client.post(
                 "/api/auth/admins",
@@ -142,7 +166,6 @@ def test_controlled_admin_onboarding_privilege_boundaries(monkeypatch):
                 json={
                     "email": new_admin_email,
                     "password": "password123",
-                    "school_id": school_b_id,
                 },
             )
             assert created_response.status_code == 200
@@ -152,8 +175,23 @@ def test_controlled_admin_onboarding_privilege_boundaries(monkeypatch):
             assert body["role"] == "admin"
             assert body["school_id"] == school_a_id
             assert "hashed_password" not in body
+
+            with Session(engine) as session:
+                audit_rows = session.exec(
+                    select(AuditLog).where(
+                        AuditLog.school_id == school_a_id,
+                        AuditLog.action == "admin.created",
+                    )
+                ).all()
+                assert len(audit_rows) == 1
+                assert audit_rows[0].entity_id == created_admin_id
     finally:
         with Session(engine) as session:
+            for audit in session.exec(
+                select(AuditLog).where(AuditLog.school_id == school_a_id)
+            ).all():
+                session.delete(audit)
+            session.flush()
             for otp in session.exec(
                 select(OTP).where(OTP.email == normalized_signup_email)
             ).all():

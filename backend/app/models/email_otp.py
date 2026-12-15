@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from pydantic import ConfigDict
 from sqlalchemy import Column, DateTime
 from sqlmodel import Field, SQLModel
 
@@ -21,10 +22,14 @@ class OTP(SQLModel, table=True):
 
 # when user sends the request
 class OTPSendRequest(SQLModel):
+    model_config = ConfigDict(extra="forbid")
+
     email: str
 
 
 # when user submits their otp verification request for verification
 class OTPVerifyRequest(SQLModel):
+    model_config = ConfigDict(extra="forbid")
+
     email: str
     otp_code: str

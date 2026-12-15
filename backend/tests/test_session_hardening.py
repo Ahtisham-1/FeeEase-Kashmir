@@ -4,10 +4,14 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 import jwt
 import pytest
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, delete
 
-from app.database import create_db_and_tables, engine
+from app.database import SQL_ECHO, create_db_and_tables, engine
 from app.main import app
+from app.models.audit_log import AuditLog
+from app.models.parent import ParentBlueprint
+from app.models.phone_otp import PhoneOTP
 from app.models.rate_limit import RateLimitEvent
 from app.models.revoked_token import RevokedToken
 from app.models.school import School
@@ -22,6 +26,7 @@ from app.security import (
     create_access_token,
     decode_access_token,
     hash_password,
+    protect_otp,
     validate_password_strength,
 )
 
@@ -99,6 +104,10 @@ def test_register_and_admin_creation_reject_weak_passwords(monkeypatch):
             user_ids.append(created_id)
     finally:
         with Session(engine) as session:
+            if school_id is not None:
+                session.exec(
+                    delete(AuditLog).where(AuditLog.school_id == school_id)
+                )
             session.exec(
                 delete(RateLimitEvent).where(RateLimitEvent.ip_address == test_ip)
             )
@@ -396,6 +405,144 @@ def test_login_rate_limits_failed_attempts_and_runs_timing_guard(monkeypatch):
             session.commit()
 
 
+def test_security_headers_docs_hidden_sql_echo_and_single_parent_link():
+    assert SQL_ECHO is False
+
+    suffix = uuid4().hex[:8]
+    phone = f"+915{int(suffix, 16) % 1_000_000_000:09d}"
+    otp_code = "246810"
+
+    with Session(engine) as session:
+        school = School(name=f"Hardening 18 {suffix}")
+        session.add(school)
+        session.commit()
+        session.refresh(school)
+        assert school.id is not None
+        school_id = school.id
+
+        parent = ParentBlueprint(
+            name=f"Single Parent {suffix}",
+            phone=phone,
+            school_id=school_id,
+        )
+        session.add(parent)
+        session.commit()
+        session.refresh(parent)
+        assert parent.id is not None
+        parent_id = parent.id
+
+        owner_user = User(
+            email=f"owner-{suffix}@example.com",
+            hashed_password="not-used",
+            role="parent",
+            parent_id=parent_id,
+            school_id=school_id,
+        )
+        second_user = User(
+            email=f"hijack-{suffix}@example.com",
+            hashed_password="not-used",
+            role="parent",
+            parent_id=None,
+            school_id=school_id,
+        )
+        session.add_all([owner_user, second_user])
+        session.commit()
+        session.refresh(owner_user)
+        session.refresh(second_user)
+        assert owner_user.id is not None and second_user.id is not None
+        user_ids = [owner_user.id, second_user.id]
+
+        otp = PhoneOTP(
+            user_id=second_user.id,
+            phone=phone,
+            otp_hash=protect_otp(otp_code, phone),
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
+        )
+        session.add(otp)
+        session.commit()
+        session.refresh(otp)
+        assert otp.id is not None
+        otp_id = otp.id
+
+        second_headers = {
+            "Authorization": f"Bearer {create_access_token({'sub': second_user.email})}"
+        }
+
+    try:
+        with TestClient(app) as client:
+            # Docs disabled by default and security headers attached.
+            assert client.get("/docs").status_code == 404
+            assert client.get("/openapi.json").status_code == 404
+
+            health_res = client.get("/health")
+            assert health_res.status_code == 200
+            assert health_res.headers.get("x-content-type-options") == "nosniff"
+            assert health_res.headers.get("x-frame-options") == "DENY"
+            assert health_res.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
+
+            me_res = client.get("/api/auth/me", headers=second_headers)
+            assert me_res.status_code == 200
+            assert me_res.headers.get("cache-control") == "no-store"
+
+            # Auth / OTP DTOs reject unknown extra keys (422).
+            assert (
+                client.post(
+                    "/api/auth/verify_otp",
+                    json={"email": f"x-{suffix}@example.com", "otp_code": "123456", "extra": 1},
+                ).status_code
+                == 422
+            )
+            assert (
+                client.post(
+                    "/api/auth/phone/verify-otp",
+                    headers=second_headers,
+                    json={"phone": phone, "otp_code": otp_code, "extra": 1},
+                ).status_code
+                == 422
+            )
+
+            # Second account cannot link to an already-claimed ParentBlueprint.
+            hijack_res = client.post(
+                "/api/auth/phone/verify-otp",
+                headers=second_headers,
+                json={"phone": phone, "otp_code": otp_code},
+            )
+            assert hijack_res.status_code == 400
+
+        with Session(engine) as session:
+            # DB partial unique index blocks duplicate non-null User.parent_id.
+            saved_second = session.get(User, user_ids[1])
+            assert saved_second is not None
+            assert saved_second.parent_id is None
+            saved_second.parent_id = parent_id
+            session.add(saved_second)
+            with pytest.raises(IntegrityError):
+                session.commit()
+            session.rollback()
+    finally:
+        with Session(engine) as session:
+            saved_otp = session.get(PhoneOTP, otp_id)
+            if saved_otp is not None:
+                session.delete(saved_otp)
+            session.flush()
+
+            for uid in user_ids:
+                u = session.get(User, uid)
+                if u is not None:
+                    session.delete(u)
+            session.flush()
+
+            p = session.get(ParentBlueprint, parent_id)
+            if p is not None:
+                session.delete(p)
+            session.flush()
+
+            s = session.get(School, school_id)
+            if s is not None:
+                session.delete(s)
+            session.commit()
+
+
 def test_verify_otp_and_phone_verify_otp_rate_limit_failures(monkeypatch):
     create_db_and_tables()
     suffix = uuid4().hex[:8]
@@ -481,4 +628,142 @@ def test_verify_otp_and_phone_verify_otp_rate_limit_failures(monkeypatch):
                 saved_school = session.get(School, school_id)
                 if saved_school is not None:
                     session.delete(saved_school)
+            session.commit()
+
+
+def test_security_headers_docs_hidden_sql_echo_and_single_parent_link():
+    assert SQL_ECHO is False
+
+    suffix = uuid4().hex[:8]
+    phone = f"+915{int(suffix, 16) % 1_000_000_000:09d}"
+    otp_code = "246810"
+
+    with Session(engine) as session:
+        school = School(name=f"Hardening 18 {suffix}")
+        session.add(school)
+        session.commit()
+        session.refresh(school)
+        assert school.id is not None
+        school_id = school.id
+
+        parent = ParentBlueprint(
+            name=f"Single Parent {suffix}",
+            phone=phone,
+            school_id=school_id,
+        )
+        session.add(parent)
+        session.commit()
+        session.refresh(parent)
+        assert parent.id is not None
+        parent_id = parent.id
+
+        owner_user = User(
+            email=f"owner-{suffix}@example.com",
+            hashed_password="not-used",
+            role="parent",
+            parent_id=parent_id,
+            school_id=school_id,
+        )
+        second_user = User(
+            email=f"hijack-{suffix}@example.com",
+            hashed_password="not-used",
+            role="parent",
+            parent_id=None,
+            school_id=school_id,
+        )
+        session.add_all([owner_user, second_user])
+        session.commit()
+        session.refresh(owner_user)
+        session.refresh(second_user)
+        assert owner_user.id is not None and second_user.id is not None
+        user_ids = [owner_user.id, second_user.id]
+
+        otp = PhoneOTP(
+            user_id=second_user.id,
+            phone=phone,
+            otp_hash=protect_otp(otp_code, phone),
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
+        )
+        session.add(otp)
+        session.commit()
+        session.refresh(otp)
+        assert otp.id is not None
+        otp_id = otp.id
+
+        second_headers = {
+            "Authorization": f"Bearer {create_access_token({'sub': second_user.email})}"
+        }
+
+    try:
+        with TestClient(app) as client:
+            # Docs disabled by default and security headers attached.
+            assert client.get("/docs").status_code == 404
+            assert client.get("/openapi.json").status_code == 404
+
+            health_res = client.get("/health")
+            assert health_res.status_code == 200
+            assert health_res.headers.get("x-content-type-options") == "nosniff"
+            assert health_res.headers.get("x-frame-options") == "DENY"
+            assert health_res.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
+
+            me_res = client.get("/api/auth/me", headers=second_headers)
+            assert me_res.status_code == 200
+            assert me_res.headers.get("cache-control") == "no-store"
+
+            # Auth / OTP DTOs reject unknown extra keys (422).
+            assert (
+                client.post(
+                    "/api/auth/verify_otp",
+                    json={"email": f"x-{suffix}@example.com", "otp_code": "123456", "extra": 1},
+                ).status_code
+                == 422
+            )
+            assert (
+                client.post(
+                    "/api/auth/phone/verify-otp",
+                    headers=second_headers,
+                    json={"phone": phone, "otp_code": otp_code, "extra": 1},
+                ).status_code
+                == 422
+            )
+
+            # Second account cannot link to an already-claimed ParentBlueprint.
+            hijack_res = client.post(
+                "/api/auth/phone/verify-otp",
+                headers=second_headers,
+                json={"phone": phone, "otp_code": otp_code},
+            )
+            assert hijack_res.status_code == 400
+
+        with Session(engine) as session:
+            # DB partial unique index blocks duplicate non-null User.parent_id.
+            saved_second = session.get(User, user_ids[1])
+            assert saved_second is not None
+            assert saved_second.parent_id is None
+            saved_second.parent_id = parent_id
+            session.add(saved_second)
+            with pytest.raises(IntegrityError):
+                session.commit()
+            session.rollback()
+    finally:
+        with Session(engine) as session:
+            saved_otp = session.get(PhoneOTP, otp_id)
+            if saved_otp is not None:
+                session.delete(saved_otp)
+            session.flush()
+
+            for uid in user_ids:
+                u = session.get(User, uid)
+                if u is not None:
+                    session.delete(u)
+            session.flush()
+
+            p = session.get(ParentBlueprint, parent_id)
+            if p is not None:
+                session.delete(p)
+            session.flush()
+
+            s = session.get(School, school_id)
+            if s is not None:
+                session.delete(s)
             session.commit()

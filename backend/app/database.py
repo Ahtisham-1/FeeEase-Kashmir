@@ -13,7 +13,8 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 # Creating the Engine
 if not DATABASE_URL:
     raise RuntimeError("DATABASE_URL is not set in .env file")
-engine = create_engine(DATABASE_URL, echo=True)
+SQL_ECHO = os.getenv("SQL_ECHO", "").strip().lower() in {"1", "true", "yes", "on"}
+engine = create_engine(DATABASE_URL, echo=SQL_ECHO)
 
 
 # Creating Tables on Startup

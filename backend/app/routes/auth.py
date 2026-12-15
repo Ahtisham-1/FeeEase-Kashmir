@@ -5,6 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 
 from app.database import SessionDep, get_session
@@ -42,6 +43,7 @@ from app.security import (
     validate_password_strength,
     verify_password,
 )
+from app.services.audit import extract_request_id, record_audit_log
 from app.sms_service import send_otp_sms
 
 logger = logging.getLogger(__name__)
@@ -303,7 +305,9 @@ def verify_otp_email(
         for row in pending_rows:
             session.delete(row)
         session.commit()
-
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="Email already registered")
     except Exception:
         session.rollback()
         logger.exception("Failed to complete email OTP registration")
@@ -452,7 +456,7 @@ def verify_phone_otp(
         parent_query = parent_query.where(
             ParentBlueprint.school_id == current_user.school_id
         )
-    matching_parents = session.exec(parent_query).all()
+    matching_parents = session.exec(parent_query.with_for_update()).all()
     if len(matching_parents) != 1:
         raise HTTPException(400, detail="Verification failed")
     parent = matching_parents[0]
@@ -461,6 +465,12 @@ def verify_phone_otp(
     school = session.get(School, parent.school_id)
     if not school or not school.is_active:
         raise HTTPException(400, detail="Verification failed")
+    # Enforce 1-to-1 login-to-family mapping so a second account cannot claim this parent.
+    existing_owner = session.exec(
+        select(User).where(User.parent_id == parent.id)
+    ).first()
+    if existing_owner is not None:
+        raise HTTPException(400, detail="Verification failed")
     current_user.parent_id = parent.id
     current_user.school_id = parent.school_id
     phone_otp.is_used = True
@@ -468,6 +478,9 @@ def verify_phone_otp(
     session.add(phone_otp)
     try:
         session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(status_code=400, detail="Verification failed")
     except Exception:
         session.rollback()
         raise HTTPException(500, detail="Could not link parent account")
@@ -479,7 +492,10 @@ def create_school_admin(
     payload: AdminCreate,
     current_admin: Annotated[User, Depends(require_admin)],
     session: SessionDep,
+    request: Request,
 ):
+    if current_admin.school_id is None:
+        raise HTTPException(status_code=403, detail="Admin is not assigned to a school")
     email = normalize_email_or_400(payload.email)
     try:
         validate_password_strength(payload.password)
@@ -498,7 +514,22 @@ def create_school_admin(
     )
     session.add(new_admin)
     try:
+        session.flush()
+        if new_admin.id is not None:
+            record_audit_log(
+                session,
+                school_id=current_admin.school_id,
+                actor_user_id=current_admin.id,
+                action="admin.created",
+                entity_type="user",
+                entity_id=new_admin.id,
+                after_data={"email": new_admin.email, "role": new_admin.role},
+                request_id=extract_request_id(request),
+            )
         session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="Email already registered")
     except Exception:
         session.rollback()
         raise HTTPException(status_code=500, detail="Could not create admin account")

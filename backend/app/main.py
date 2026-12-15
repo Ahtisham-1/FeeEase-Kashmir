@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
+import os
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -34,7 +35,20 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(lifespan=lifespan)
+ENABLE_API_DOCS = os.getenv("ENABLE_API_DOCS", "").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
+}
+app = FastAPI(
+    lifespan=lifespan,
+    **(
+        {}
+        if ENABLE_API_DOCS
+        else {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    ),
+)
 
 
 @app.exception_handler(Exception)
@@ -47,19 +61,35 @@ async def global_exception_handler(request: Request, exc: Exception):
     )
 
 
-origins = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "https://fee-ease-react-green.vercel.app",
-]
+def _allowed_cors_origins() -> list[str]:
+    configured = os.getenv("CORS_ORIGINS", "")
+    if configured.strip():
+        return [o.strip() for o in configured.split(",") if o.strip()]
+    origins = ["https://fee-ease-react-green.vercel.app"]
+    env_name = (os.getenv("ENVIRONMENT") or os.getenv("APP_ENV") or "").strip().lower()
+    if env_name != "production":
+        origins.extend(["http://localhost:5173", "http://127.0.0.1:5173"])
+    return origins
+
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,
+    allow_origins=_allowed_cors_origins(),
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Request-Id"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    if request.url.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
 
 
 @app.get("/")
