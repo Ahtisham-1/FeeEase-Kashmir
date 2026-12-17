@@ -1,12 +1,11 @@
 from datetime import datetime, timedelta, timezone
 
-from fastapi import HTTPException
-from sqlmodel import Session, col, select
-
 from app.adapters.payment_gateway import fetch_order_payments
 from app.models.fee import FeeObligation
 from app.models.payment_order import PAYMENT_ORDER_TTL_MINUTES, PaymentOrder
 from app.services.payment_settlement import settle_gateway_payment
+from fastapi import HTTPException
+from sqlmodel import Session, col, select
 
 
 def _as_utc(value: datetime) -> datetime:

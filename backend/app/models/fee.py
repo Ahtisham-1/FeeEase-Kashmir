@@ -1,7 +1,8 @@
+from typing import TYPE_CHECKING, Literal, Optional
+
 from pydantic import ConfigDict
 from sqlalchemy import CheckConstraint, UniqueConstraint
-from sqlmodel import SQLModel, Field, Relationship
-from typing import Literal, TYPE_CHECKING, Optional
+from sqlmodel import Field, Relationship, SQLModel
 
 if TYPE_CHECKING:
     from app.models.student import StudentBlueprint
@@ -29,12 +30,12 @@ class FeeObligation(SQLModel, table=True):
     fee_type: str
     fee_status: str = "pending"
     student: Optional["StudentBlueprint"] = Relationship(back_populates="feeobligation")
- 
+
 
 # Client fields for creating a fee; the server gets school_id from the student.
 class FeeCreate(SQLModel):
-    model_config = ConfigDict(extra="forbid")
-
+    model_config = ConfigDict(extra="forbid") # type: ignore
+    
     student_id: int
     fee_amount: int = Field(gt=0)
     month: str
@@ -44,7 +45,7 @@ class FeeCreate(SQLModel):
 
 
 class FeeUpdate(SQLModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid") # type: ignore
 
     fee_amount: int | None = Field(default=None, gt=0)
     month: str | None = None
@@ -55,7 +56,7 @@ class FeeUpdate(SQLModel):
 
 # Assign fees class
 class AssignFeesPayload(SQLModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid") # type: ignore
 
     target_class: str
     target_month: str

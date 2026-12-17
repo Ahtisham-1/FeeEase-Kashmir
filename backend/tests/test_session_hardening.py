@@ -1,16 +1,14 @@
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
-from fastapi.testclient import TestClient
 import jwt
 import pytest
-from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, col, delete
-
 from app.database import SQL_ECHO, create_db_and_tables, engine
-from app.main import app
+from app.main import _allowed_cors_origins, app
 from app.models.audit_log import AuditLog
+from app.models.email_otp import OTP
 from app.models.parent import ParentBlueprint
+from app.models.pending_registration import PendingRegistration
 from app.models.phone_otp import PhoneOTP
 from app.models.rate_limit import RateLimitEvent
 from app.models.revoked_token import RevokedToken
@@ -29,6 +27,9 @@ from app.security import (
     protect_otp,
     validate_password_strength,
 )
+from fastapi.testclient import TestClient
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, col, delete
 
 
 def test_validate_password_strength_rules():
@@ -106,10 +107,10 @@ def test_register_and_admin_creation_reject_weak_passwords(monkeypatch):
         with Session(engine) as session:
             if school_id is not None:
                 session.exec(
-                    delete(AuditLog).where(AuditLog.school_id == school_id)
+                    delete(AuditLog).where(AuditLog.school_id == school_id) # type: ignore
                 )
             session.exec(
-                delete(RateLimitEvent).where(RateLimitEvent.ip_address == test_ip)
+                delete(RateLimitEvent).where(RateLimitEvent.ip_address == test_ip) # type: ignore
             )
             for uid in user_ids:
                 user = session.get(User, uid)
@@ -628,4 +629,119 @@ def test_security_headers_docs_hidden_sql_echo_and_single_parent_link():
             s = session.get(School, school_id)
             if s is not None:
                 session.delete(s)
+            session.commit()
+
+
+def test_unverified_login_logout_payments_and_production_cors(monkeypatch):
+    create_db_and_tables()
+    suffix = uuid4().hex[:8]
+    pending_email = f"unverified-{suffix}@example.com"
+    admin_email = f"logout-pay-{suffix}@example.com"
+    test_ip = f"198.51.100.{int(suffix[:2], 16) % 200 + 10}"
+
+    monkeypatch.delenv("CORS_ORIGINS", raising=False)
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    prod_origins = _allowed_cors_origins()
+    assert "https://fee-ease-react-green.vercel.app" in prod_origins
+    assert "http://localhost:5173" not in prod_origins
+    assert "http://127.0.0.1:5173" not in prod_origins
+
+    monkeypatch.setattr(auth_routes, "get_client_ip", lambda _req: test_ip)
+    monkeypatch.setattr(auth_routes, "send_otp_email", lambda **_kwargs: None)
+
+    school_id: int | None = None
+    admin_id: int | None = None
+    revoked_jtis: list[str] = []
+
+    with Session(engine) as session:
+        school = School(name=f"Logout Boundary School {suffix}")
+        session.add(school)
+        session.commit()
+        session.refresh(school)
+        assert school.id is not None
+        school_id = school.id
+
+        admin = User(
+            email=admin_email,
+            hashed_password=hash_password("StrongPass1"),
+            role="admin",
+            school_id=school_id,
+        )
+        session.add(admin)
+        session.commit()
+        session.refresh(admin)
+        assert admin.id is not None
+        admin_id = admin.id
+
+    try:
+        with TestClient(app) as client:
+            reg_res = client.post(
+                "/api/auth/register",
+                json={"email": pending_email, "password": "StrongPass1"},
+            )
+            assert reg_res.status_code == 200
+
+            unverified_login = client.post(
+                "/api/auth/login",
+                data={"username": pending_email, "password": "StrongPass1"},
+            )
+            assert unverified_login.status_code == 401
+
+            login_res = client.post(
+                "/api/auth/login",
+                data={"username": admin_email, "password": "StrongPass1"},
+            )
+            assert login_res.status_code == 200
+            token = login_res.json()["access_token"]
+            revoked_jtis.append(decode_access_token(token)["jti"])
+            headers = {"Authorization": f"Bearer {token}"}
+
+            assert client.get("/api/payments/", headers=headers).status_code == 200
+
+            assert client.post("/api/auth/logout", headers=headers).status_code == 200
+            assert client.get("/api/students/", headers=headers).status_code == 401
+            assert client.get("/api/payments/", headers=headers).status_code == 401
+            assert (
+                client.post(
+                    "/api/payments/",
+                    json={"fee_id": 1, "amount": 100},
+                    headers=headers,
+                ).status_code
+                == 401
+            )
+            assert (
+                client.post(
+                    "/api/payments/orders",
+                    json={"fee_id": 1, "amount": 100},
+                    headers=headers,
+                ).status_code
+                == 401
+            )
+    finally:
+        with Session(engine) as session:
+            session.exec(delete(OTP).where(col(OTP.email) == pending_email))
+            session.exec(
+                delete(PendingRegistration).where(
+                    col(PendingRegistration.email) == pending_email
+                )
+            )
+            session.exec(
+                delete(RateLimitEvent).where(
+                    col(RateLimitEvent.ip_address).contains(test_ip)
+                    | col(RateLimitEvent.ip_address).contains(pending_email)
+                )
+            )
+            if revoked_jtis:
+                session.exec(
+                    delete(RevokedToken).where(col(RevokedToken.jti).in_(revoked_jtis))
+                )
+            if admin_id is not None:
+                user = session.get(User, admin_id)
+                if user is not None:
+                    session.delete(user)
+                session.flush()
+            if school_id is not None:
+                school = session.get(School, school_id)
+                if school is not None:
+                    session.delete(school)
             session.commit()

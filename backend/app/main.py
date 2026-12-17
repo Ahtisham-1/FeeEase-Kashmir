@@ -1,6 +1,6 @@
+import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
-import os
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -43,11 +43,9 @@ ENABLE_API_DOCS = os.getenv("ENABLE_API_DOCS", "").strip().lower() in {
 }
 app = FastAPI(
     lifespan=lifespan,
-    **(
-        {}
-        if ENABLE_API_DOCS
-        else {"docs_url": None, "redoc_url": None, "openapi_url": None}
-    ),
+    docs_url=("/docs" if ENABLE_API_DOCS else None),
+    redoc_url=None,
+    openapi_url=("/openapi.json" if ENABLE_API_DOCS else None),
 )
 
 

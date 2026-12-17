@@ -44,6 +44,7 @@ def hash_password(password: str) -> str:
 
 def validate_password_strength(password: str) -> str:
     """Require 8..72 UTF-8 bytes with both letters and digits."""
+    
     if len(password) < 8:
         raise ValueError("Password must contain at least 8 characters")
     if len(password.encode("utf-8")) > 72:
@@ -52,6 +53,7 @@ def validate_password_strength(password: str) -> str:
         ch.isdigit() for ch in password
     ):
         raise ValueError("Password must include at least one letter and one number")
+
     return password
 
 
@@ -117,12 +119,8 @@ def decode_access_token(token: str) -> dict:
 def revoke_token(jti: str, expires_at: datetime, session: Session) -> None:
     """Persist a revoked JWT ID and purge expired revocation entries."""
     now = datetime.now(timezone.utc)
-    session.exec(
-        delete(RevokedToken).where(col(RevokedToken.expires_at) <= now)
-    )
-    existing = session.exec(
-        select(RevokedToken).where(RevokedToken.jti == jti)
-    ).first()
+    session.exec(delete(RevokedToken).where(col(RevokedToken.expires_at) <= now))
+    existing = session.exec(select(RevokedToken).where(RevokedToken.jti == jti)).first()
     if existing is None:
         session.add(RevokedToken(jti=jti, expires_at=expires_at))
     session.commit()
@@ -138,9 +136,7 @@ def get_current_user(
     )
     payload = decode_access_token(token)
     jti = payload["jti"]
-    revoked = session.exec(
-        select(RevokedToken).where(RevokedToken.jti == jti)
-    ).first()
+    revoked = session.exec(select(RevokedToken).where(RevokedToken.jti == jti)).first()
     if revoked is not None:
         raise credentials_exception
     email = payload["sub"]
@@ -249,7 +245,9 @@ def normalize_email_or_400(email: str) -> str:
         or "@" in domain
         or " " in cleaned
     ):
-        raise HTTPException(status_code=400, detail="Please enter a valid email address")
+        raise HTTPException(
+            status_code=400, detail="Please enter a valid email address"
+        )
     return cleaned
 
 
