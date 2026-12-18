@@ -1,11 +1,14 @@
+import logging
 from datetime import datetime, timedelta, timezone
 
 from app.adapters.payment_gateway import fetch_order_payments
-from app.models.fee import FeeObligation
 from app.models.payment_order import PAYMENT_ORDER_TTL_MINUTES, PaymentOrder
 from app.services.payment_settlement import settle_gateway_payment
 from fastapi import HTTPException
+from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session, col, select
+
+logger = logging.getLogger(__name__)
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -30,17 +33,16 @@ def reconcile_stuck_orders(
         select(PaymentOrder)
         .where(
             col(PaymentOrder.status).in_(["CREATED", "PENDING"]),
-            PaymentOrder.created_at <= cutoff,
+            col(PaymentOrder.created_at) <= cutoff,
             col(PaymentOrder.gateway_order_id).is_not(None),
         )
         .order_by(col(PaymentOrder.created_at))
         .limit(limit)
     )
     if school_id is not None:
-        stmt = stmt.where(PaymentOrder.school_id == school_id)
+        stmt = stmt.where(col(PaymentOrder.school_id) == school_id)
 
     stale_orders = session.exec(stmt).all()
-
     candidates = [
         (
             order.id,
@@ -57,7 +59,14 @@ def reconcile_stuck_orders(
     session.rollback()
 
     summary = {"checked": 0, "settled": 0, "expired": 0, "errors": 0}
-    for order_id, school_id, fee_id, provider, gateway_order_id, expires_at in candidates:
+    for (
+        order_id,
+        order_school_id,
+        fee_id,
+        provider,
+        gateway_order_id,
+        expires_at,
+    ) in candidates:
         summary["checked"] += 1
         try:
             snapshots = fetch_order_payments(provider, gateway_order_id)
@@ -77,7 +86,7 @@ def reconcile_stuck_orders(
             try:
                 _, created_now = settle_gateway_payment(
                     session=session,
-                    school_id=school_id,
+                    school_id=order_school_id,
                     fee_id=fee_id,
                     payment_order_id=order_id,
                     gateway_provider=provider,
@@ -92,27 +101,35 @@ def reconcile_stuck_orders(
             except HTTPException:
                 session.rollback()
                 summary["errors"] += 1
+            except SQLAlchemyError:
+                session.rollback()
+                logger.exception(
+                    "Database error settling payment order %s during reconciliation",
+                    order_id,
+                )
+                summary["errors"] += 1
             continue
 
         if current_time >= expires_at:
-            fee_db = session.exec(
-                select(FeeObligation).where(FeeObligation.id == fee_id).with_for_update()
-            ).first()
-            order_db = session.exec(
-                select(PaymentOrder)
-                .where(PaymentOrder.id == order_id)
-                .with_for_update()
-            ).first()
-            if (
-                fee_db is not None
-                and order_db is not None
-                and order_db.status in {"CREATED", "PENDING"}
-            ):
-                order_db.status = "EXPIRED"
-                session.add(order_db)
-                session.commit()
-                summary["expired"] += 1
-            else:
+            try:
+                order_db = session.exec(
+                    select(PaymentOrder)
+                    .where(col(PaymentOrder.id) == order_id)
+                    .with_for_update()
+                ).first()
+                if order_db is not None and order_db.status in {"CREATED", "PENDING"}:
+                    order_db.status = "EXPIRED"
+                    session.add(order_db)
+                    session.commit()
+                    summary["expired"] += 1
+                else:
+                    session.rollback()
+            except SQLAlchemyError:
                 session.rollback()
+                logger.exception(
+                    "Database error expiring payment order %s during reconciliation",
+                    order_id,
+                )
+                summary["errors"] += 1
 
     return summary

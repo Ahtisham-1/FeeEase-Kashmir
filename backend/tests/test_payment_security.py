@@ -2177,3 +2177,298 @@ def test_reversed_gateway_order_blocks_new_settlement_and_preserves_status_on_re
             assert fee is not None and fee.fee_status == "pending"
     finally:
         _cleanup_payment_fixture(ctx)
+
+
+def test_db_commit_rollback_and_gateway_timeout_leave_no_partial_state(monkeypatch):
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+    monkeypatch.setenv("ALLOW_SIMULATED_PAYMENTS", "true")
+    monkeypatch.setenv("RAZORPAY_KEY_ID", "rzp_test_key")
+    monkeypatch.setenv("RAZORPAY_KEY_SECRET", "rzp_test_secret")
+
+    orig_commit = Session.commit
+
+    def _fail_payment_commit(self: Session):
+        if any(isinstance(obj, AuditLog) for obj in self.new):
+            raise RuntimeError("Simulated DB commit failure")
+        return orig_commit(self)
+
+    try:
+        with TestClient(app) as client:
+            # 1) DB commit failure after session.flush() rolls back Payment, FeeObligation, AuditLog, and Idempotency.
+            monkeypatch.setattr(Session, "commit", _fail_payment_commit)
+            pay_res = client.post(
+                "/api/payments/",
+                headers={**ctx["headers"], "Idempotency-Key": f"rollback-{uuid4().hex[:8]}"},
+                json={
+                    "fee_id": ctx["fee_id"],
+                    "student_id": ctx["student_id"],
+                    "amount": 1000,
+                },
+            )
+            assert pay_res.status_code == 500
+            monkeypatch.setattr(Session, "commit", orig_commit)
+
+            with Session(engine) as session:
+                assert (
+                    session.exec(
+                        select(Payment).where(Payment.school_id == ctx["school_id"])
+                    ).all()
+                    == []
+                )
+                assert (
+                    session.exec(
+                        select(AuditLog).where(AuditLog.school_id == ctx["school_id"])
+                    ).all()
+                    == []
+                )
+                assert (
+                    session.exec(
+                        select(PaymentIdempotency).where(
+                            PaymentIdempotency.school_id == ctx["school_id"]
+                        )
+                    ).all()
+                    == []
+                )
+                fee = session.get(FeeObligation, ctx["fee_id"])
+                assert fee is not None and fee.fee_status == "pending"
+
+            # 2) External gateway timeout during verify_payment_order returns 502 and leaves order non-PAID.
+            order_res = client.post(
+                "/api/payments/orders",
+                headers=ctx["headers"],
+                json={"fee_id": ctx["fee_id"]},
+            )
+            assert order_res.status_code == 200
+            order_id = order_res.json()["id"]
+
+            def _raise_gateway_timeout(*_args, **_kwargs):
+                raise TimeoutError("Simulated Razorpay timeout")
+
+            monkeypatch.setattr(
+                "app.adapters.payment_gateway.urllib.request.urlopen",
+                _raise_gateway_timeout,
+            )
+            verify_res = client.post(
+                f"/api/payments/orders/{order_id}/verify",
+                headers=ctx["headers"],
+                json={"gateway_payment_id": f"pay_timeout_{uuid4().hex[:8]}"},
+            )
+            assert verify_res.status_code == 502
+
+            with Session(engine) as session:
+                order = session.get(PaymentOrder, order_id)
+                fee = session.get(FeeObligation, ctx["fee_id"])
+                assert order is not None and order.status == "CREATED"
+                assert fee is not None and fee.fee_status == "pending"
+                assert (
+                    session.exec(
+                        select(Payment).where(Payment.school_id == ctx["school_id"])
+                    ).all()
+                    == []
+                )
+                assert (
+                    session.exec(
+                        select(AuditLog).where(AuditLog.school_id == ctx["school_id"])
+                    ).all()
+                    == []
+                )
+    finally:
+        _cleanup_payment_fixture(ctx)
+
+
+def test_admin_reconcile_endpoint_is_tenant_scoped_and_admin_only(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from app.adapters.payment_gateway import GatewayPaymentSnapshot
+    from app.main import _run_reconcile_pass
+
+    ctx_a = _setup_parent_with_fee(fee_amount=1000)
+    ctx_b = _setup_parent_with_fee(fee_amount=1000)
+    suffix = uuid4().hex[:8]
+    try:
+        with Session(engine) as session:
+            admin_a = User(
+                email=f"reconcile-admin-{suffix}@example.com",
+                hashed_password=hash_password("StrongPass1"),
+                role="admin",
+                school_id=ctx_a["school_id"],
+            )
+            session.add(admin_a)
+            session.commit()
+            admin_email = admin_a.email
+
+        admin_headers = {
+            "Authorization": f"Bearer {create_access_token({'sub': admin_email, 'role': 'admin'})}"
+        }
+
+        with TestClient(app) as client:
+            res_a = client.post(
+                "/api/payments/orders",
+                headers=ctx_a["headers"],
+                json={"fee_id": ctx_a["fee_id"]},
+            )
+            res_b = client.post(
+                "/api/payments/orders",
+                headers=ctx_b["headers"],
+                json={"fee_id": ctx_b["fee_id"]},
+            )
+            assert res_a.status_code == 200 and res_b.status_code == 200
+            order_a_id = res_a.json()["id"]
+            gw_order_a = res_a.json()["gateway_order_id"]
+            order_b_id = res_b.json()["id"]
+            gw_order_b = res_b.json()["gateway_order_id"]
+
+            stale_created = datetime.now(timezone.utc) - timedelta(minutes=5)
+            with Session(engine) as session:
+                for oid in (order_a_id, order_b_id):
+                    order = session.get(PaymentOrder, oid)
+                    assert order is not None
+                    order.created_at = stale_created
+                    session.add(order)
+                session.commit()
+
+            def fake_fetch_order_payments(provider: str, gw_order_id: str):
+                if gw_order_id in {gw_order_a, gw_order_b}:
+                    return [
+                        GatewayPaymentSnapshot(
+                            gateway_provider=provider,
+                            gateway_order_id=gw_order_id,
+                            gateway_payment_id=f"pay_wire_{gw_order_id[-8:]}",
+                            amount_inr=1000,
+                            currency="INR",
+                            status="captured",
+                        )
+                    ]
+                return []
+
+            monkeypatch.setattr(
+                "app.services.payment_reconciliation.fetch_order_payments",
+                fake_fetch_order_payments,
+            )
+
+            # Parents cannot trigger school reconciliation.
+            assert (
+                client.post(
+                    "/api/payments/orders/reconcile", headers=ctx_a["headers"]
+                ).status_code
+                == 403
+            )
+
+            # Admin endpoint reconciles only School A's stuck order, leaving School B untouched.
+            rec_res = client.post(
+                "/api/payments/orders/reconcile", headers=admin_headers
+            )
+            assert rec_res.status_code == 200
+            assert rec_res.json() == {
+                "checked": 1,
+                "settled": 1,
+                "expired": 0,
+                "errors": 0,
+            }
+
+            with Session(engine) as session:
+                order_a = session.get(PaymentOrder, order_a_id)
+                fee_a = session.get(FeeObligation, ctx_a["fee_id"])
+                order_b = session.get(PaymentOrder, order_b_id)
+                fee_b = session.get(FeeObligation, ctx_b["fee_id"])
+                assert order_a is not None and order_a.status == "PAID"
+                assert fee_a is not None and fee_a.fee_status == "paid"
+                assert order_b is not None and order_b.status == "CREATED"
+                assert fee_b is not None and fee_b.fee_status == "pending"
+
+            # Background loop helper reconciles School B across tenants safely.
+            bg_summary = _run_reconcile_pass()
+            assert bg_summary["settled"] >= 1
+
+            with Session(engine) as session:
+                order_b = session.get(PaymentOrder, order_b_id)
+                fee_b = session.get(FeeObligation, ctx_b["fee_id"])
+                assert order_b is not None and order_b.status == "PAID"
+                assert fee_b is not None and fee_b.fee_status == "paid"
+    finally:
+        _cleanup_payment_fixture(ctx_a)
+        _cleanup_payment_fixture(ctx_b)
+
+
+def test_reconcile_stuck_orders_isolates_db_error_during_expiry(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy.exc import OperationalError
+    from app.services.payment_reconciliation import reconcile_stuck_orders
+
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+    try:
+        old_created = datetime.now(timezone.utc) - timedelta(minutes=30)
+        old_expired = datetime.now(timezone.utc) - timedelta(minutes=10)
+        with Session(engine) as session:
+            fee_two = FeeObligation(
+                student_id=ctx["student_id"],
+                school_id=ctx["school_id"],
+                fee_amount=1000,
+                month="February",
+                academic_year=2026,
+                fee_type="tuition",
+                fee_status="pending",
+            )
+            session.add(fee_two)
+            session.flush()
+            assert fee_two.id is not None
+
+            order_one = PaymentOrder(
+                school_id=ctx["school_id"],
+                fee_id=ctx["fee_id"],
+                user_id=ctx["user_id"],
+                expected_amount=1000,
+                gateway_order_id=f"order_gw_{uuid4().hex[:12]}",
+                status="CREATED",
+                created_at=old_created,
+                expires_at=old_expired,
+            )
+            order_two = PaymentOrder(
+                school_id=ctx["school_id"],
+                fee_id=fee_two.id,
+                user_id=ctx["user_id"],
+                expected_amount=1000,
+                gateway_order_id=f"order_gw_{uuid4().hex[:12]}",
+                status="CREATED",
+                created_at=old_created + timedelta(seconds=1),
+                expires_at=old_expired,
+            )
+            session.add(order_one)
+            session.add(order_two)
+            session.commit()
+            session.refresh(order_one)
+            session.refresh(order_two)
+            assert order_one.id is not None and order_two.id is not None
+            order_one_id = order_one.id
+            order_two_id = order_two.id
+
+        monkeypatch.setattr(
+            "app.services.payment_reconciliation.fetch_order_payments",
+            lambda _provider, _gw_id: [],
+        )
+
+        orig_commit = Session.commit
+        commit_calls = 0
+
+        def flaky_commit(self):
+            nonlocal commit_calls
+            commit_calls += 1
+            if commit_calls == 1:
+                raise OperationalError(
+                    "UPDATE paymentorder", {}, Exception("simulated expire failure")
+                )
+            return orig_commit(self)
+
+        with Session(engine) as session:
+            monkeypatch.setattr(Session, "commit", flaky_commit)
+            summary = reconcile_stuck_orders(session, school_id=ctx["school_id"])
+            monkeypatch.undo()
+
+        assert summary == {"checked": 2, "settled": 0, "expired": 1, "errors": 1}
+
+        with Session(engine) as session:
+            refreshed_one = session.get(PaymentOrder, order_one_id)
+            refreshed_two = session.get(PaymentOrder, order_two_id)
+            assert refreshed_one is not None and refreshed_one.status == "CREATED"
+            assert refreshed_two is not None and refreshed_two.status == "EXPIRED"
+    finally:
+        _cleanup_payment_fixture(ctx)
