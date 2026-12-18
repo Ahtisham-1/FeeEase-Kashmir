@@ -48,6 +48,7 @@ from app.security import (
 )
 from app.services.audit import extract_request_id, record_audit_log
 from app.services.fee_state import compute_fee_status
+from app.services.payment_reconciliation import reconcile_stuck_orders
 from app.services.payment_settlement import settle_gateway_payment
 
 router = APIRouter(
@@ -312,6 +313,22 @@ def verify_payment_order(
         request_id=extract_request_id(request),
     )
     return payment
+
+
+@router.post("/orders/reconcile", dependencies=[Depends(require_admin)])
+def reconcile_school_orders(
+    session: SessionDep,
+    current_user: CurrentUser,
+    older_than_minutes: int = Query(default=2, ge=1, le=1440),
+):
+    """Settle or expire stuck orders for the admin's school when both client verify and webhook failed."""
+    if current_user.school_id is None:
+        raise HTTPException(status_code=403, detail="Admin is not assigned to a school")
+    return reconcile_stuck_orders(
+        session,
+        older_than_minutes=older_than_minutes,
+        school_id=current_user.school_id,
+    )
 
 
 @router.post("/", response_model=PaymentResponse)

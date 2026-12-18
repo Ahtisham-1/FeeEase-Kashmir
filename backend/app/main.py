@@ -1,5 +1,7 @@
+import asyncio
+import logging
 import os
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timedelta, timezone
 
 from fastapi import FastAPI, Request
@@ -20,8 +22,33 @@ from app.models.revoked_token import RevokedToken
 from app.models.school import School
 from app.models.webhook_event import WebhookEvent
 from app.routes import auth, fees, parents, payments, students, webhooks
+from app.services.payment_reconciliation import reconcile_stuck_orders
+
+logger = logging.getLogger(__name__)
 
 STARTUP_CLEANUP_GRACE_HOURS = 1
+RECONCILE_INTERVAL_SECONDS = 300
+RECONCILE_LOOKBACK_MINUTES = 2
+
+
+def _run_reconcile_pass() -> dict[str, int]:
+    """Reconcile stuck gateway orders inside a short-lived worker-thread DB session."""
+    with Session(engine) as session:
+        return reconcile_stuck_orders(
+            session, older_than_minutes=RECONCILE_LOOKBACK_MINUTES
+        )
+
+
+async def _reconcile_orders_loop():
+    """Periodically check stuck orders in case both browser verify and webhook dropped."""
+    while True:
+        await asyncio.sleep(RECONCILE_INTERVAL_SECONDS)
+        try:
+            await asyncio.to_thread(_run_reconcile_pass)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Background payment reconciliation failed")
 
 
 @asynccontextmanager
@@ -32,7 +59,13 @@ async def lifespan(_app: FastAPI):
     )
     with Session(engine) as session:
         cleanup_expired_records(session, now=stale_cutoff)
-    yield
+    reconcile_task = asyncio.create_task(_reconcile_orders_loop())
+    try:
+        yield
+    finally:
+        reconcile_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await reconcile_task
 
 
 ENABLE_API_DOCS = os.getenv("ENABLE_API_DOCS", "").strip().lower() in {

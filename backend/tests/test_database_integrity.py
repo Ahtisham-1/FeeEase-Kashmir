@@ -4,10 +4,6 @@ from threading import Barrier
 from uuid import uuid4
 
 import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, select
-
 from app.database import engine
 from app.main import app
 from app.models.audit_log import AuditLog
@@ -20,6 +16,9 @@ from app.models.school import School
 from app.models.student import StudentBlueprint
 from app.models.user import User
 from app.security import create_access_token, protect_otp
+from fastapi.testclient import TestClient
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, col, select
 
 
 def test_db_constraints_enforce_student_parent_user_and_otp_integrity():
@@ -703,4 +702,246 @@ def test_historical_safety_preserves_financial_history_and_blocks_races():
             s = session.get(School, school_id)
             if s is not None:
                 session.delete(s)
+            session.commit()
+
+
+def test_student_class_promotion_preserves_history_and_updates_bulk_billing():
+    suffix = uuid4().hex[:8]
+    phone_base = int(suffix, 16) % 1_000_000_000
+    phones = [f"+917{(phone_base + i) % 1_000_000_000:09d}" for i in range(4)]
+
+    school_id: int | None = None
+    admin_id: int | None = None
+    student_ids: list[int] = []
+    payment_id: int | None = None
+
+    with Session(engine) as session:
+        school = School(name=f"Promotion School {suffix}")
+        session.add(school)
+        session.commit()
+        session.refresh(school)
+        assert school.id is not None
+        school_id = school.id
+
+        admin = User(
+            email=f"promote-admin-{suffix}@example.com",
+            hashed_password="not-used",
+            role="admin",
+            school_id=school_id,
+        )
+        promoted = StudentBlueprint(
+            student_name="Promoted Student",
+            phone=phones[0],
+            grade="4",
+            tuition_fee=2000,
+            transport_fee=0,
+            school_id=school_id,
+        )
+        class4_active = StudentBlueprint(
+            student_name="Class4 Stayer",
+            phone=phones[1],
+            grade="4",
+            tuition_fee=2000,
+            transport_fee=0,
+            school_id=school_id,
+        )
+        class4_archived = StudentBlueprint(
+            student_name="Class4 Archived",
+            phone=phones[2],
+            grade="4",
+            tuition_fee=2000,
+            transport_fee=0,
+            is_active=False,
+            school_id=school_id,
+        )
+        class5_active = StudentBlueprint(
+            student_name="Class5 Peer",
+            phone=phones[3],
+            grade="5",
+            tuition_fee=2500,
+            transport_fee=0,
+            school_id=school_id,
+        )
+        session.add_all(
+            [admin, promoted, class4_active, class4_archived, class5_active]
+        )
+        session.commit()
+        for row in (admin, promoted, class4_active, class4_archived, class5_active):
+            session.refresh(row)
+        assert (
+            admin.id is not None
+            and promoted.id is not None
+            and class4_active.id is not None
+            and class4_archived.id is not None
+            and class5_active.id is not None
+        )
+        admin_id = admin.id
+        promoted_id = promoted.id
+        class4_active_id = class4_active.id
+        class4_archived_id = class4_archived.id
+        class5_active_id = class5_active.id
+        student_ids = [promoted_id, class4_active_id, class4_archived_id, class5_active_id]
+        admin_headers = {
+            "Authorization": f"Bearer {create_access_token({'sub': admin.email})}"
+        }
+
+    try:
+        with TestClient(app) as client:
+            # Assign March fees to Class 4 (only active Class 4 students get billed).
+            march_res = client.post(
+                "/api/fees/assign",
+                headers=admin_headers,
+                json={
+                    "target_class": "4",
+                    "target_month": "March",
+                    "assign_fees": 2000,
+                    "academic_year": 2027,
+                },
+            )
+            assert march_res.status_code == 200
+            assert march_res.json()["count"] == 2
+
+            promoted_fees = client.get(
+                f"/api/students/student/{promoted_id}", headers=admin_headers
+            )
+            assert promoted_fees.status_code == 200
+            assert len(promoted_fees.json()) == 1
+            march_fee_id = promoted_fees.json()[0]["id"]
+
+        with Session(engine) as session:
+            march_fee = session.get(FeeObligation, march_fee_id)
+            assert march_fee is not None
+            march_fee.fee_status = "paid"
+            payment = Payment(
+                amount=2000,
+                date_time="2027-03-05T10:00:00Z",
+                fee_id=march_fee_id,
+                student_id=promoted_id,
+                school_id=school_id,
+                status="SUCCESS",
+            )
+            session.add(march_fee)
+            session.add(payment)
+            session.commit()
+            session.refresh(payment)
+            assert payment.id is not None
+            payment_id = payment.id
+
+        with TestClient(app) as client:
+            # Promote student from Class 4 to Class 5.
+            promote_res = client.patch(
+                f"/api/students/{promoted_id}",
+                headers=admin_headers,
+                json={"grade": "5"},
+            )
+            assert promote_res.status_code == 200
+            assert promote_res.json()["grade"] == "5"
+
+            # Same-month Class 5 assign blocks double-billing the promoted student (409).
+            same_month_res = client.post(
+                "/api/fees/assign",
+                headers=admin_headers,
+                json={
+                    "target_class": "5",
+                    "target_month": "March",
+                    "assign_fees": 2500,
+                    "academic_year": 2027,
+                },
+            )
+            assert same_month_res.status_code == 409
+
+            # Next-month Class 4 assign bills only the remaining active Class 4 stayer.
+            april_c4 = client.post(
+                "/api/fees/assign",
+                headers=admin_headers,
+                json={
+                    "target_class": "4",
+                    "target_month": "April",
+                    "assign_fees": 2000,
+                    "academic_year": 2027,
+                },
+            )
+            assert april_c4.status_code == 200
+            assert april_c4.json()["count"] == 1
+
+            # Next-month Class 5 assign bills both Class 5 peer and newly promoted student.
+            april_c5 = client.post(
+                "/api/fees/assign",
+                headers=admin_headers,
+                json={
+                    "target_class": "5",
+                    "target_month": "April",
+                    "assign_fees": 2500,
+                    "academic_year": 2027,
+                },
+            )
+            assert april_c5.status_code == 200
+            assert april_c5.json()["count"] == 2
+
+            # Past Class 4 fee & payment remain intact alongside the new Class 5 fee.
+            history_fees = client.get(
+                f"/api/students/student/{promoted_id}", headers=admin_headers
+            )
+            assert history_fees.status_code == 200
+            months_amounts = {
+                (f["month"], f["fee_amount"], f["fee_status"])
+                for f in history_fees.json()
+            }
+            assert months_amounts == {
+                ("March", 2000, "paid"),
+                ("April", 2500, "pending"),
+            }
+
+            history_payments = client.get(
+                f"/api/payments/student/{promoted_id}", headers=admin_headers
+            )
+            assert history_payments.status_code == 200
+            assert [p["id"] for p in history_payments.json()] == [payment_id]
+
+            archived_fees = client.get(
+                f"/api/students/student/{class4_archived_id}", headers=admin_headers
+            )
+            assert archived_fees.status_code == 200
+            assert archived_fees.json() == []
+
+            c4_stayer_fees = client.get(
+                f"/api/students/student/{class4_active_id}", headers=admin_headers
+            )
+            assert c4_stayer_fees.status_code == 200
+            assert [f["month"] for f in c4_stayer_fees.json()] == ["March", "April"]
+
+            c5_peer_fees = client.get(
+                f"/api/students/student/{class5_active_id}", headers=admin_headers
+            )
+            assert c5_peer_fees.status_code == 200
+            assert [f["month"] for f in c5_peer_fees.json()] == ["April"]
+    finally:
+        with Session(engine) as session:
+            if payment_id is not None:
+                p = session.get(Payment, payment_id)
+                if p is not None:
+                    session.delete(p)
+                session.flush()
+            if school_id is not None:
+                for fee in session.exec(
+                    select(FeeObligation).where(
+                        col(FeeObligation.school_id) == school_id
+                    )
+                ).all():
+                    session.delete(fee)
+                session.flush()
+            for sid in student_ids:
+                st = session.get(StudentBlueprint, sid)
+                if st is not None:
+                    session.delete(st)
+            session.flush()
+            if admin_id is not None:
+                u = session.get(User, admin_id)
+                if u is not None:
+                    session.delete(u)
+                session.flush()
+            if school_id is not None:
+                sc = session.get(School, school_id)
+                if sc is not None:
+                    session.delete(sc)
             session.commit()
