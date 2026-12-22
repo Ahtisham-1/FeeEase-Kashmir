@@ -43,7 +43,7 @@ def hash_password(password: str) -> str:
 
 
 def validate_password_strength(password: str) -> str:
-    """Require 8..72 UTF-8 bytes with both letters and digits."""
+    "Require 8..72 UTF-8 bytes with both letters and digits."
 
     if len(password) < 8:
         raise ValueError("Password must contain at least 8 characters")
