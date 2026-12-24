@@ -6,7 +6,14 @@ import {
   parsePositiveIntId,
   parseStringField,
 } from "../utils/validation";
-import { ApiError, expectArray, requestJson, type ApiClient } from "./apiClient";
+import {
+  ApiError,
+  buildQueryString,
+  fetchAllPages,
+  requestJson,
+  unwrapPaginated,
+  type ApiClient,
+} from "./apiClient";
 
 export interface StudentApi {
   getStudents(params?: {
@@ -16,11 +23,10 @@ export interface StudentApi {
   }): Promise<Student[]>;
 }
 
-type StudentClient = Pick<ApiClient, "requestJson" | "expectArray">;
+type StudentClient = Pick<ApiClient, "requestJson">;
 
 const defaultStudentClient: StudentClient = {
   requestJson,
-  expectArray,
 };
 
 function mapStudent(raw: unknown): Student {
@@ -43,12 +49,11 @@ export function createStudentApi(
     limit?: number;
     search?: string;
   }): Promise<Student[]> {
-    const query = new URLSearchParams();
+    let trimmedSearch: string | undefined;
     if (params?.page !== undefined) {
       if (!Number.isSafeInteger(params.page) || params.page < 1) {
         throw new ApiError("Invalid page number.", 400, "validation");
       }
-      query.append("page", String(params.page));
     }
     if (params?.limit !== undefined) {
       if (
@@ -58,7 +63,6 @@ export function createStudentApi(
       ) {
         throw new ApiError("Invalid page limit.", 400, "validation");
       }
-      query.append("limit", String(params.limit));
     }
     if (params?.search !== undefined) {
       const trimmed = params.search.trim();
@@ -66,15 +70,31 @@ export function createStudentApi(
         throw new ApiError("Invalid search query.", 400, "validation");
       }
       if (trimmed) {
-        query.append("search", trimmed);
+        trimmedSearch = trimmed;
       }
     }
 
-    const queryString = query.toString();
-    const url = queryString ? `/api/students/?${queryString}` : "/api/students/";
+    if (
+      params &&
+      (params.page !== undefined ||
+        params.limit !== undefined ||
+        trimmedSearch !== undefined)
+    ) {
+      const qs = buildQueryString({
+        page: params.page,
+        limit: params.limit,
+        search: trimmedSearch,
+      });
+      const raw = await client.requestJson<unknown>(`/api/students/${qs}`);
+      return unwrapPaginated<unknown>(raw, "students").data.map(mapStudent);
+    }
 
-    const rawStudents = await client.requestJson<unknown>(url);
-    return client.expectArray<unknown>(rawStudents, "students").map(mapStudent);
+    const rawStudents = await fetchAllPages<unknown>(
+      client.requestJson,
+      (page, limit) => `/api/students/${buildQueryString({ page, limit })}`,
+      "students",
+    );
+    return rawStudents.map(mapStudent);
   }
 
   return { getStudents };

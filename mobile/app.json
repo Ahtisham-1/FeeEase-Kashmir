@@ -9,9 +9,11 @@
     "userInterfaceStyle": "light",
     "primaryColor": "#10b981",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.feeease.parent"
     },
     "android": {
+      "package": "com.feeease.parent",
       "adaptiveIcon": {
         "backgroundColor": "#ecfdf5",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

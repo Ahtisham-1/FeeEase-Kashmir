@@ -1,4 +1,11 @@
-import { expectRecord, hasSafeOwnKey, normalizeIndianPhone } from "../utils/validation";
+import type { CurrentUser } from "../types/index";
+import {
+  expectRecord,
+  hasSafeOwnKey,
+  normalizeIndianPhone,
+  parsePositiveInt,
+  parseStringField,
+} from "../utils/validation";
 import { ApiError, requestJson, type ApiClient } from "./apiClient";
 import { isValidAuthTokenFormat } from "./tokenStorage";
 
@@ -14,6 +21,8 @@ export interface AuthMessageResponse {
 
 export interface AuthApi {
   loginApi(email: string, password: string): Promise<LoginResponse>;
+  getCurrentUserApi(): Promise<CurrentUser>;
+  logoutApi(): Promise<AuthMessageResponse>;
   registerApi(email: string, password: string): Promise<AuthMessageResponse>;
   verifyOtpApi(email: string, otp_code: string): Promise<AuthMessageResponse>;
   sendPhoneOtpApi(phone: string): Promise<AuthMessageResponse>;
@@ -218,8 +227,42 @@ export function createAuthApi(client: AuthClient = defaultAuthClient): AuthApi {
     return parseAuthMessageResponse(raw);
   }
 
+  async function getCurrentUserApi(): Promise<CurrentUser> {
+    const raw = await client.requestJson<unknown>("/api/auth/me");
+    const record = expectRecord(raw, "user");
+    const role = record.role;
+    if (role !== "admin" && role !== "parent") {
+      throw new ApiError(
+        "Invalid user role received from server.",
+        0,
+        "invalid_response",
+      );
+    }
+    const parentId =
+      record.parent_id === null || record.parent_id === undefined
+        ? null
+        : parsePositiveInt(record.parent_id, "user.parent_id");
+
+    return {
+      id: parsePositiveInt(record.id, "user.id"),
+      email: parseStringField(record.email, "user.email", true),
+      role,
+      parentId,
+    };
+  }
+
+  async function logoutApi(): Promise<AuthMessageResponse> {
+    const raw = await client.requestJson<unknown>("/api/auth/logout", {
+      method: "POST",
+      timeoutMs: 5_000,
+    });
+    return parseAuthMessageResponse(raw);
+  }
+
   return {
     loginApi,
+    getCurrentUserApi,
+    logoutApi,
     registerApi,
     verifyOtpApi,
     sendPhoneOtpApi,
@@ -230,6 +273,8 @@ export function createAuthApi(client: AuthClient = defaultAuthClient): AuthApi {
 const defaultAuthApi = createAuthApi();
 
 export const loginApi = defaultAuthApi.loginApi;
+export const getCurrentUserApi = defaultAuthApi.getCurrentUserApi;
+export const logoutApi = defaultAuthApi.logoutApi;
 export const registerApi = defaultAuthApi.registerApi;
 export const verifyOtpApi = defaultAuthApi.verifyOtpApi;
 export const sendPhoneOtpApi = defaultAuthApi.sendPhoneOtpApi;

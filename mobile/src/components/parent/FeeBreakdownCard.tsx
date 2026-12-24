@@ -33,6 +33,11 @@ const STATUS_BADGE_STYLES: Record<
     borderColor: COLORS.dangerBorder,
     color: COLORS.dangerText,
   },
+  cancelled: {
+    backgroundColor: COLORS.inputBg,
+    borderColor: COLORS.inputBorder,
+    color: COLORS.textSecondary,
+  },
 };
 
 export function FeeBreakdownCard({

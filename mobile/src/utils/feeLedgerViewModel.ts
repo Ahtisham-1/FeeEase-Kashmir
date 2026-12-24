@@ -5,7 +5,7 @@ import {
 } from "./feeCalculator";
 import { formatRupees } from "./format";
 
-export type ObligationDisplayStatus = "cleared" | "partial" | "due";
+export type ObligationDisplayStatus = "cleared" | "partial" | "due" | "cancelled";
 
 export interface FeeRowViewModel {
   id: string;
@@ -59,7 +59,7 @@ export function buildStudentLedgerViewModel(
     payments,
   );
 
-  const rows: FeeRowViewModel[] = schedule.map((item) => {
+  const activeRows: FeeRowViewModel[] = schedule.map((item) => {
     const status: ObligationDisplayStatus = item.isCovered
       ? "cleared"
       : item.paidAmount > 0
@@ -92,8 +92,25 @@ export function buildStudentLedgerViewModel(
     };
   });
 
+  const cancelledRows: FeeRowViewModel[] = obligations
+    .filter((o) => o.studentId === student.id && o.feeStatus === "cancelled")
+    .map((item) => ({
+      id: item.id,
+      title: `${item.month} ${item.academicYear}`,
+      feeTypeLabel:
+        item.feeType === "tuition+transport"
+          ? "Tuition + Bus Transport"
+          : "Tuition Fee",
+      feeAmountFormatted: formatRupees(item.feeAmount),
+      status: "cancelled",
+      statusLabel: "Cancelled",
+      detailLine: "Excluded from balance due",
+    }));
+
+  const rows = [...activeRows, ...cancelledRows];
+
   let settlementBanner: StudentLedgerViewModel["settlementBanner"] = null;
-  if (rows.length > 0 && netBalance === 0) {
+  if (activeRows.length > 0 && netBalance === 0) {
     settlementBanner = {
       variant: "success",
       message: `All assigned fee obligations for ${student.name} are fully settled!`,

@@ -8,6 +8,7 @@ import {
 import { getStudents } from "../services/studentApi";
 import type { FeeObligation, Payment, Student } from "../types/index";
 import { buildFifoPaymentAllocations } from "../utils/feeCalculator";
+import { generateIdempotencyKey } from "../utils/idempotency";
 
 export interface SchoolDataState {
   students: Student[];
@@ -24,7 +25,10 @@ export interface SchoolDataControllerDeps {
   getStudents?: () => Promise<Student[]>;
   getFees?: () => Promise<FeeObligation[]>;
   getPayments?: () => Promise<Payment[]>;
-  sendPayment?: (data: NewPaymentData) => Promise<Payment>;
+  sendPayment?: (
+    data: NewPaymentData,
+    idempotencyKey?: string,
+  ) => Promise<Payment>;
   onStateChange: (state: SchoolDataState) => void;
 }
 
@@ -223,13 +227,16 @@ export function createSchoolDataController(
           throw new Error("Invalid fee obligation reference.");
         }
 
-        await submitPayment({
-          amount: allocation.amount,
-          fee_id: feeIdNum,
-          student_id: studentIdNum,
-          date_time: new Date().toISOString(),
-          status: "SUCCESS",
-        });
+        await submitPayment(
+          {
+            amount: allocation.amount,
+            fee_id: feeIdNum,
+            student_id: studentIdNum,
+            date_time: new Date().toISOString(),
+            status: "SUCCESS",
+          },
+          generateIdempotencyKey(),
+        );
         completedCount += 1;
       }
     } catch (error) {

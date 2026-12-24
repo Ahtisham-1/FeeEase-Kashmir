@@ -143,17 +143,56 @@ export default function ReceiptHistoryScreen() {
                 </View>
               ) : (
                 <View style={styles.list}>
-                  {receipts.map((receipt) => (
+                  {receipts.map((receipt) => {
+                    const cardToneStyle =
+                      receipt.tone === "success"
+                        ? styles.receiptSuccessBorder
+                        : receipt.tone === "pending" ||
+                            receipt.tone === "warning"
+                          ? styles.receiptWarningBorder
+                          : receipt.tone === "neutral"
+                            ? styles.receiptNeutralBorder
+                            : styles.receiptFailedBorder;
+                    const amountToneStyle =
+                      receipt.tone === "success"
+                        ? styles.amountSuccess
+                        : receipt.tone === "pending" ||
+                            receipt.tone === "warning"
+                          ? styles.amountWarning
+                          : receipt.tone === "neutral"
+                            ? styles.amountNeutral
+                            : styles.amountFailed;
+                    const pillToneStyle =
+                      receipt.tone === "success"
+                        ? styles.pillSuccess
+                        : receipt.tone === "pending" ||
+                            receipt.tone === "warning"
+                          ? styles.pillWarning
+                          : receipt.tone === "neutral"
+                            ? styles.pillNeutral
+                            : styles.pillFailed;
+                    const pillTextToneStyle =
+                      receipt.tone === "success"
+                        ? styles.pillTextSuccess
+                        : receipt.tone === "pending" ||
+                            receipt.tone === "warning"
+                          ? styles.pillTextWarning
+                          : receipt.tone === "neutral"
+                            ? styles.pillTextNeutral
+                            : styles.pillTextFailed;
+                    const noteToneStyle =
+                      receipt.tone === "pending" || receipt.tone === "warning"
+                        ? styles.warningNote
+                        : receipt.tone === "neutral"
+                          ? styles.neutralNote
+                          : styles.failureNote;
+
+                    return (
                     <View
                       key={receipt.id}
                       accessible
                       accessibilityLabel={`Receipt ${receipt.id}, ${receipt.amountFormatted}, ${receipt.statusLabel}, ${receipt.timestampFormatted}${receipt.failureNote ? `, ${receipt.failureNote}` : ""}`}
-                      style={[
-                        styles.receiptCard,
-                        receipt.isSuccess
-                          ? styles.receiptSuccessBorder
-                          : styles.receiptFailedBorder,
-                      ]}
+                      style={[styles.receiptCard, cardToneStyle]}
                     >
                       <View style={styles.receiptMeta}>
                         <Text style={styles.receiptId}>
@@ -163,7 +202,7 @@ export default function ReceiptHistoryScreen() {
                           {receipt.timestampFormatted}
                         </Text>
                         {receipt.failureNote ? (
-                          <Text style={styles.failureNote}>
+                          <Text style={noteToneStyle}>
                             {receipt.failureNote}
                           </Text>
                         ) : null}
@@ -173,35 +212,23 @@ export default function ReceiptHistoryScreen() {
                         <Text
                           style={[
                             styles.receiptAmount,
-                            receipt.isSuccess
-                              ? styles.amountSuccess
-                              : styles.amountFailed,
+                            amountToneStyle,
+                            receipt.strikeAmount && styles.amountStrikethrough,
                           ]}
                         >
                           {receipt.amountFormatted}
                         </Text>
-                        <View
-                          style={[
-                            styles.statusPill,
-                            receipt.isSuccess
-                              ? styles.pillSuccess
-                              : styles.pillFailed,
-                          ]}
-                        >
+                        <View style={[styles.statusPill, pillToneStyle]}>
                           <Text
-                            style={[
-                              styles.statusPillText,
-                              receipt.isSuccess
-                                ? styles.pillTextSuccess
-                                : styles.pillTextFailed,
-                            ]}
+                            style={[styles.statusPillText, pillTextToneStyle]}
                           >
                             {receipt.statusLabel}
                           </Text>
                         </View>
                       </View>
                     </View>
-                  ))}
+                    );
+                  })}
                 </View>
               )}
             </View>
@@ -352,6 +379,14 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.cardBg,
     borderLeftColor: COLORS.emeraldPrimary,
   },
+  receiptWarningBorder: {
+    backgroundColor: COLORS.amberLight,
+    borderLeftColor: COLORS.amberPrimary,
+  },
+  receiptNeutralBorder: {
+    backgroundColor: COLORS.inputBg,
+    borderLeftColor: COLORS.textMuted,
+  },
   receiptFailedBorder: {
     backgroundColor: COLORS.dangerBg,
     borderLeftColor: COLORS.dangerText,
@@ -378,6 +413,18 @@ const styles = StyleSheet.create({
     color: COLORS.dangerText,
     marginTop: 2,
   },
+  warningNote: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: COLORS.amberText,
+    marginTop: 2,
+  },
+  neutralNote: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: COLORS.textSecondary,
+    marginTop: 2,
+  },
   receiptFinance: {
     alignItems: "flex-end",
     flexShrink: 1,
@@ -390,8 +437,16 @@ const styles = StyleSheet.create({
   amountSuccess: {
     color: COLORS.emeraldDark,
   },
+  amountWarning: {
+    color: COLORS.amberText,
+  },
+  amountNeutral: {
+    color: COLORS.textSecondary,
+  },
   amountFailed: {
     color: COLORS.dangerText,
+  },
+  amountStrikethrough: {
     textDecorationLine: "line-through",
   },
   statusPill: {
@@ -404,6 +459,14 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.emeraldLight,
     borderColor: COLORS.emeraldBorder,
   },
+  pillWarning: {
+    backgroundColor: COLORS.white,
+    borderColor: COLORS.amberBorder,
+  },
+  pillNeutral: {
+    backgroundColor: COLORS.white,
+    borderColor: COLORS.inputBorder,
+  },
   pillFailed: {
     backgroundColor: COLORS.white,
     borderColor: COLORS.dangerBorder,
@@ -414,6 +477,12 @@ const styles = StyleSheet.create({
   },
   pillTextSuccess: {
     color: COLORS.emeraldDeeper,
+  },
+  pillTextWarning: {
+    color: COLORS.amberText,
+  },
+  pillTextNeutral: {
+    color: COLORS.textSecondary,
   },
   pillTextFailed: {
     color: COLORS.dangerText,

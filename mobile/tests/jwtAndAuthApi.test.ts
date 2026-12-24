@@ -243,7 +243,7 @@ test("studentApi, feeApi, and paymentApi map valid records and reject corrupted 
         },
       ];
     }
-    if (path === "/api/fees/") {
+    if (path.startsWith("/api/fees/")) {
       return [
         {
           id: 101,
@@ -256,7 +256,7 @@ test("studentApi, feeApi, and paymentApi map valid records and reject corrupted 
         },
       ];
     }
-    if (path === "/api/payments/") {
+    if (path.startsWith("/api/payments/")) {
       return [
         {
           id: 501,
@@ -369,6 +369,11 @@ test("paymentApi.sendPayment validates inputs, strips extra fields, and checks s
   });
   assert.equal(calls[0].path, "/api/payments/");
   assert.equal(created.id, "502");
+  const sentHeaders = calls[0].options?.headers as Record<string, string> | undefined;
+  assert.ok(
+    typeof sentHeaders?.["Idempotency-Key"] === "string" &&
+      sentHeaders["Idempotency-Key"].length >= 8,
+  );
 
   const emptyRespPaymentApi = createPaymentApi(createMockClient(() => null).client);
   await assert.rejects(

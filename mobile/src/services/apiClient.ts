@@ -396,6 +396,30 @@ async function fetchTextWithTimeout(
   }
 }
 
+export interface PaginatedResponse<T> {
+  total: number;
+  page: number;
+  limit: number;
+  data: T[];
+}
+
+const MAX_PAGINATION_PAGES = 100;
+export const DEFAULT_PAGINATION_LIMIT = 100;
+
+export function buildQueryString(
+  params?: Record<string, string | number | undefined>,
+): string {
+  if (!params) return "";
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && String(value).trim() !== "") {
+      query.append(key, String(value).trim());
+    }
+  }
+  const encoded = query.toString();
+  return encoded ? `?${encoded}` : "";
+}
+
 export function expectArray<T>(data: unknown, label: string): T[] {
   if (!Array.isArray(data)) {
     throw new ApiError(
@@ -405,6 +429,96 @@ export function expectArray<T>(data: unknown, label: string): T[] {
     );
   }
   return data as T[];
+}
+
+/** Accepts either backend PaginatedResponse envelopes or legacy raw arrays. */
+export function unwrapPaginated<T>(
+  value: unknown,
+  label: string,
+): PaginatedResponse<T> {
+  if (Array.isArray(value)) {
+    return {
+      total: value.length,
+      page: 1,
+      limit: value.length,
+      data: value as T[],
+    };
+  }
+  if (
+    isRecord(value) &&
+    "data" in value &&
+    Array.isArray(value.data)
+  ) {
+    const total =
+      typeof value.total === "number" &&
+      Number.isSafeInteger(value.total) &&
+      value.total >= 0
+        ? value.total
+        : value.data.length;
+    const page =
+      typeof value.page === "number" &&
+      Number.isSafeInteger(value.page) &&
+      value.page >= 1
+        ? value.page
+        : 1;
+    const limit =
+      typeof value.limit === "number" &&
+      Number.isSafeInteger(value.limit) &&
+      value.limit >= 0
+        ? value.limit
+        : value.data.length;
+    return {
+      total,
+      page,
+      limit,
+      data: value.data as T[],
+    };
+  }
+  throw new ApiError(
+    `Invalid ${label} response from server.`,
+    0,
+    "invalid_response",
+  );
+}
+
+/** Fetches all pages of a paginated endpoint up to MAX_PAGINATION_PAGES. */
+export async function fetchAllPages<T>(
+  requestFn: ApiClient["requestJson"],
+  buildPath: (page: number, limit: number) => string,
+  label: string,
+  limit = DEFAULT_PAGINATION_LIMIT,
+): Promise<T[]> {
+  const firstRaw = await requestFn<unknown>(buildPath(1, limit));
+  const firstPage = unwrapPaginated<T>(firstRaw, label);
+  const items: T[] = [...firstPage.data];
+
+  if (
+    Array.isArray(firstRaw) ||
+    firstPage.data.length === 0 ||
+    items.length >= firstPage.total
+  ) {
+    return items;
+  }
+
+  let page = 2;
+  while (items.length < firstPage.total) {
+    if (page > MAX_PAGINATION_PAGES) {
+      throw new ApiError(
+        `Too many ${label} pages returned by server.`,
+        0,
+        "invalid_response",
+      );
+    }
+    const nextRaw = await requestFn<unknown>(buildPath(page, limit));
+    const nextPage = unwrapPaginated<T>(nextRaw, label);
+    if (nextPage.data.length === 0) {
+      break;
+    }
+    items.push(...nextPage.data);
+    page += 1;
+  }
+
+  return items;
 }
 
 const defaultTokenStorage: TokenStorage = {

@@ -6,17 +6,30 @@ import {
   parsePositiveIntId,
   parseStringField,
 } from "../utils/validation";
-import { ApiError, expectArray, requestJson, type ApiClient } from "./apiClient";
+import {
+  ApiError,
+  buildQueryString,
+  fetchAllPages,
+  requestJson,
+  unwrapPaginated,
+  type ApiClient,
+} from "./apiClient";
 
-export interface FeeApi {
-  getFees(): Promise<FeeObligation[]>;
+export interface FeeQueryParams {
+  page?: number;
+  limit?: number;
+  month?: string;
+  fee_status?: FeeStatus;
 }
 
-type FeeClient = Pick<ApiClient, "requestJson" | "expectArray">;
+export interface FeeApi {
+  getFees(params?: FeeQueryParams): Promise<FeeObligation[]>;
+}
+
+type FeeClient = Pick<ApiClient, "requestJson">;
 
 const defaultFeeClient: FeeClient = {
   requestJson,
-  expectArray,
 };
 
 function parseFeeType(raw: unknown): FeeType {
@@ -31,7 +44,12 @@ function parseFeeType(raw: unknown): FeeType {
 }
 
 function parseFeeStatus(raw: unknown): FeeStatus {
-  if (raw === "paid" || raw === "pending") {
+  if (
+    raw === "paid" ||
+    raw === "partially_paid" ||
+    raw === "pending" ||
+    raw === "cancelled"
+  ) {
     return raw;
   }
   throw new ApiError(
@@ -64,9 +82,45 @@ function mapFee(raw: unknown): FeeObligation {
 }
 
 export function createFeeApi(client: FeeClient = defaultFeeClient): FeeApi {
-  async function getFees(): Promise<FeeObligation[]> {
-    const rawFees = await client.requestJson<unknown>("/api/fees/");
-    return client.expectArray<unknown>(rawFees, "fees").map(mapFee);
+  async function getFees(params?: FeeQueryParams): Promise<FeeObligation[]> {
+    if (params?.page !== undefined) {
+      if (!Number.isSafeInteger(params.page) || params.page < 1) {
+        throw new ApiError("Invalid page number.", 400, "validation");
+      }
+    }
+    if (params?.limit !== undefined) {
+      if (
+        !Number.isSafeInteger(params.limit) ||
+        params.limit < 1 ||
+        params.limit > 100
+      ) {
+        throw new ApiError("Invalid page limit.", 400, "validation");
+      }
+    }
+    const trimmedMonth = params?.month?.trim();
+    if (
+      params &&
+      (params.page !== undefined ||
+        params.limit !== undefined ||
+        trimmedMonth ||
+        params.fee_status !== undefined)
+    ) {
+      const qs = buildQueryString({
+        page: params.page,
+        limit: params.limit,
+        month: trimmedMonth,
+        fee_status: params.fee_status,
+      });
+      const raw = await client.requestJson<unknown>(`/api/fees/${qs}`);
+      return unwrapPaginated<unknown>(raw, "fees").data.map(mapFee);
+    }
+
+    const rawFees = await fetchAllPages<unknown>(
+      client.requestJson,
+      (page, limit) => `/api/fees/${buildQueryString({ page, limit })}`,
+      "fees",
+    );
+    return rawFees.map(mapFee);
   }
 
   return { getFees };

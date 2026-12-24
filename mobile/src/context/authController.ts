@@ -1,5 +1,10 @@
 import { ApiError, registerUnauthorizedHandler } from "../services/apiClient";
-import { loginApi, type LoginResponse } from "../services/authApi";
+import {
+  loginApi,
+  logoutApi,
+  type AuthMessageResponse,
+  type LoginResponse,
+} from "../services/authApi";
 import {
   clearAuthToken,
   getToken,
@@ -24,6 +29,7 @@ export interface AuthControllerDeps {
   setAuthToken?: (token: string) => Promise<void>;
   clearAuthToken?: () => Promise<void>;
   loginApi?: (email: string, password: string) => Promise<LoginResponse>;
+  logoutApi?: () => Promise<AuthMessageResponse>;
   registerUnauthorizedHandler?: (
     handler: () => void | Promise<void>,
   ) => () => void;
@@ -46,6 +52,7 @@ export function createAuthController(
   const writeToken = deps.setAuthToken ?? setAuthToken;
   const deleteToken = deps.clearAuthToken ?? clearAuthToken;
   const performLogin = deps.loginApi ?? loginApi;
+  const performLogout = deps.logoutApi ?? logoutApi;
   const subscribeUnauthorized =
     deps.registerUnauthorizedHandler ?? registerUnauthorizedHandler;
   const nowSeconds = deps.nowSeconds ?? (() => Math.floor(Date.now() / 1000));
@@ -227,6 +234,8 @@ export function createAuthController(
         await deleteToken().catch(() => {});
         return;
       }
+      // Best-effort server-side token revocation before removing the local JWT.
+      await performLogout().catch(() => {});
       await deleteToken();
     });
   }

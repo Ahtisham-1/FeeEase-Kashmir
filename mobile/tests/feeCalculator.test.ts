@@ -133,7 +133,7 @@ test("fifo knockout sorts chronologically and marks fully covered months paid", 
         paidAmount: 300,
         remainingDue: 1200,
         isCovered: false,
-        feeStatus: "pending",
+        feeStatus: "partially_paid",
       },
       {
         id: "3",

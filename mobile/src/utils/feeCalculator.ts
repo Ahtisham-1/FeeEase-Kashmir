@@ -92,7 +92,10 @@ export function getStudentFinancialSummary(
   obligations: FeeObligation[],
   payments: Payment[],
 ): StudentFinancialSummary {
-  const studentObligations = obligations.filter((o) => o.studentId === studentId);
+  // Cancelled obligations are excluded from balances (backend rejects payments against them with 409).
+  const studentObligations = obligations.filter(
+    (o) => o.studentId === studentId && o.feeStatus !== "cancelled",
+  );
   const studentSuccessfulPayments = payments.filter(
     (p) => p.belongsTo === studentId && p.status === "SUCCESS",
   );
@@ -124,7 +127,9 @@ export function calculateSequentialFeeKnockout(
   obligations: FeeObligation[],
   payments: Payment[],
 ): KnockoutFeeItem[] {
-  const studentObligations = obligations.filter((o) => o.studentId === studentId);
+  const studentObligations = obligations.filter(
+    (o) => o.studentId === studentId && o.feeStatus !== "cancelled",
+  );
   const studentSuccessfulPayments = payments.filter(
     (p) => p.belongsTo === studentId && p.status === "SUCCESS",
   );
@@ -151,7 +156,11 @@ export function calculateSequentialFeeKnockout(
       isCovered,
       paidAmount: allocatedToThisMonth,
       remainingDue,
-      feeStatus: isCovered ? "paid" : "pending",
+      feeStatus: isCovered
+        ? "paid"
+        : allocatedToThisMonth > 0
+          ? "partially_paid"
+          : "pending",
     };
   });
 }
