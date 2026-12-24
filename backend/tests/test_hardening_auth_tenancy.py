@@ -50,7 +50,7 @@ _TEST_HASH = hash_password("StrongPass1")
 
 # ---------------------------------------------------------------- helpers
 def _phone(suffix: str, offset: int = 0) -> str:
-    national = 900_000_000 + (int(suffix[:8], 16) % 99_000_000) + offset
+    national = 9_000_000_000 + (int(suffix[:8], 16) % 99_000_000) + offset
     return f"+91{national:010d}"
 
 
@@ -632,6 +632,7 @@ def test_phone_otp_expired_lockout_and_reuse():
         _seed_phone_otp(session, user.id, phone_exp, "246810", expires_at=now - timedelta(minutes=1))
         _seed_phone_otp(session, user.id, phone_ok, "112233", expires_at=now + timedelta(minutes=5))
         uid = user.id
+        pid = parent.id
 
     orig = auth_routes.get_client_ip
     auth_routes.get_client_ip = lambda _r: ip
@@ -661,7 +662,7 @@ def test_phone_otp_expired_lockout_and_reuse():
             )
         with Session(engine) as session:
             row = session.get(User, uid)
-            assert row.parent_id == parent.id
+            assert row.parent_id == pid
     finally:
         auth_routes.get_client_ip = orig
         _cleanup(school_ids=school_ids, user_ids=user_ids, parent_ids=parent_ids, ips=[ip])
