@@ -95,6 +95,9 @@ def reconcile_stuck_orders(
                     captured_amount=captured.amount_inr,
                     currency=captured.currency,
                     recorded_by_user_id=None,
+                    # Reconciliation exists to recover captured payments on
+                    # stale orders; unpaid ones are expired below.
+                    allow_expired_order=True,
                 )
                 if created_now:
                     summary["settled"] += 1

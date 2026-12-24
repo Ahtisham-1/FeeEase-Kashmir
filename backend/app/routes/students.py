@@ -4,10 +4,10 @@ from sqlmodel import col, select
 
 from app.database import SessionDep
 from app.models.fee import FeeObligation, FeeResponse
-from app.models.pagination import PaginatedResponse, paginate_query
+from app.models.pagination import PaginatedResponse, escape_ilike_literal, paginate_query
 from app.models.parent import ParentBlueprint
 from app.models.payment import Payment
-from app.models.student import StudentBlueprint, StudentUpdate, StudentCreate
+from app.models.student import StudentBlueprint, StudentCreate, StudentUpdate
 from app.security import (
     CurrentUser,
     get_authorized_student,
@@ -49,10 +49,10 @@ def read_students(
         return PaginatedResponse(total=0, page=page, limit=limit, data=[])
 
     if search and search.strip():
-        pattern = f"%{search.strip()}%"
+        pattern = f"%{escape_ilike_literal(search.strip())}%"
         statement = statement.where(
-            col(StudentBlueprint.student_name).ilike(pattern)
-            | col(StudentBlueprint.phone).ilike(pattern)
+            col(StudentBlueprint.student_name).ilike(pattern, escape="\\")
+            | col(StudentBlueprint.phone).ilike(pattern, escape="\\")
         )
     statement = statement.order_by(col(StudentBlueprint.id))
     return paginate_query(session, statement, page, limit)
@@ -74,7 +74,10 @@ def _ensure_active_parent(
     "/", response_model=StudentBlueprint, dependencies=[Depends(require_admin)]
 )
 def create_student(
-    payload: StudentCreate, session: SessionDep, current_user: CurrentUser
+    payload: StudentCreate,
+    session: SessionDep,
+    current_user: CurrentUser,
+    request: Request,
 ):
     if current_user.school_id is None:
         raise HTTPException(403, detail="Admin not assigned to a school")
@@ -89,6 +92,26 @@ def create_student(
     student = StudentBlueprint(**student_data, school_id=current_user.school_id)
     # Put it in the cart
     session.add(student)
+    session.flush()
+    if student.id is not None:
+        record_audit_log(
+            session,
+            school_id=current_user.school_id,
+            actor_user_id=current_user.id,
+            action="student.created",
+            entity_type="student",
+            entity_id=student.id,
+            after_data={
+                "student_name": student.student_name,
+                "phone": student.phone,
+                "grade": student.grade,
+                "parent_id": student.parent_id,
+                "tuition_fee": student.tuition_fee,
+                "transport_fee": student.transport_fee,
+                "is_active": student.is_active,
+            },
+            request_id=extract_request_id(request),
+        )
     # Hit "save"
     session.commit()
     # Get the new id from PostgreSQL

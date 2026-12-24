@@ -3,7 +3,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 
 from app.database import SessionDep
-from app.models.pagination import PaginatedResponse, paginate_query
+from app.models.pagination import PaginatedResponse, escape_ilike_literal, paginate_query
 from app.models.parent import ParentBlueprint, ParentUpdate, ParentCreate
 from app.models.student import StudentBlueprint
 from app.models.user import User
@@ -23,7 +23,10 @@ router = APIRouter(
 # ------------ PARENT ENDPOINTS -----------
 @router.post("/", response_model=ParentBlueprint)
 def create_parent(
-    payload: ParentCreate, session: SessionDep, current_user: CurrentUser
+    payload: ParentCreate,
+    session: SessionDep,
+    current_user: CurrentUser,
+    request: Request,
 ):
     name = require_non_empty_text(payload.name, "Parent name")
     phone = normalize_phone_or_400(payload.phone)
@@ -42,6 +45,22 @@ def create_parent(
     )
     session.add(parent)
     try:
+        session.flush()
+        if parent.id is not None:
+            record_audit_log(
+                session,
+                school_id=current_user.school_id,
+                actor_user_id=current_user.id,
+                action="parent.created",
+                entity_type="parent",
+                entity_id=parent.id,
+                after_data={
+                    "name": parent.name,
+                    "phone": parent.phone,
+                    "is_active": parent.is_active,
+                },
+                request_id=extract_request_id(request),
+            )
         session.commit()
     except IntegrityError:
         session.rollback()
@@ -75,10 +94,10 @@ def read_all_parents(
         ParentBlueprint.school_id == current_user.school_id
     )
     if search and search.strip():
-        pattern = f"%{search.strip()}%"
+        pattern = f"%{escape_ilike_literal(search.strip())}%"
         statement = statement.where(
-            col(ParentBlueprint.name).ilike(pattern)
-            | col(ParentBlueprint.phone).ilike(pattern)
+            col(ParentBlueprint.name).ilike(pattern, escape="\\")
+            | col(ParentBlueprint.phone).ilike(pattern, escape="\\")
         )
     statement = statement.order_by(col(ParentBlueprint.id))
     return paginate_query(session, statement, page, limit)

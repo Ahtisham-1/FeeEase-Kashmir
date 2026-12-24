@@ -19,19 +19,19 @@ def cleanup_expired_records(
     rate_limit_cutoff = cutoff - timedelta(seconds=WINDOW_SECONDS)
 
     statements = {
-        "phone_otp": delete(PhoneOTP).where(col(PhoneOTP.expires_at) < cutoff),
-        "email_otp": delete(OTP).where(col(OTP.expires_at) < cutoff),
+        "phone_otp": delete(PhoneOTP).where(col(PhoneOTP.expires_at) <= cutoff),
+        "email_otp": delete(OTP).where(col(OTP.expires_at) <= cutoff),
         "pending_registration": delete(PendingRegistration).where(
-            col(PendingRegistration.expires_at) < cutoff
+            col(PendingRegistration.expires_at) <= cutoff
         ),
         "revoked_token": delete(RevokedToken).where(
-            col(RevokedToken.expires_at) < cutoff
+            col(RevokedToken.expires_at) <= cutoff
         ),
         "rate_limit": delete(RateLimitEvent).where(
             col(RateLimitEvent.created_at) <= rate_limit_cutoff
         ),
         "payment_idempotency": delete(PaymentIdempotency).where(
-            col(PaymentIdempotency.expires_at) < cutoff
+            col(PaymentIdempotency.expires_at) <= cutoff
         ),
     }
 

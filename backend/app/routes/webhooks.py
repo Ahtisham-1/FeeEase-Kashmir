@@ -202,6 +202,9 @@ async def receive_payment_webhook(
         recorded_by_user_id=None,
         webhook_event=webhook_event,
         request_id=extract_request_id(request),
+        # A captured webhook payment is real money: record it (or flag
+        # overpayment for refund) even if our internal order TTL passed.
+        allow_expired_order=True,
     )
     return {
         "status": "ok",

@@ -25,6 +25,7 @@ def settle_gateway_payment(
     recorded_by_user_id: int | None = None,
     webhook_event: WebhookEvent | None = None,
     request_id: str | None = None,
+    allow_expired_order: bool = False,
 ) -> tuple[Payment, bool]:
     """Idempotently settle a verified gateway capture using fixed lock order: FeeObligation -> PaymentOrder."""
     fee_db = session.exec(
@@ -81,6 +82,19 @@ def settle_gateway_payment(
         )
     if order_db.status in {"PAID", "OVERPAYMENT_REFUND_NEEDED", "REVERSED", "REFUNDED"}:
         raise HTTPException(409, detail="Payment order is already settled")
+    if not allow_expired_order:
+        # Browser-verify path only: stale checkout sessions must not settle.
+        # Webhook/reconciliation pass allow_expired_order=True because a
+        # gateway capture is real money that must be recorded, not dropped.
+        expires_at = order_db.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if order_db.status == "EXPIRED" or datetime.now(timezone.utc) >= expires_at:
+            if order_db.status in {"CREATED", "PENDING"}:
+                order_db.status = "EXPIRED"
+                session.add(order_db)
+                session.commit()
+            raise HTTPException(409, detail="Payment order has expired")
 
     existing_payments = session.exec(
         select(Payment).where(

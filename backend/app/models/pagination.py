@@ -6,6 +6,11 @@ from sqlmodel import Session, SQLModel, select
 T = TypeVar("T")
 
 
+def escape_ilike_literal(value: str) -> str:
+    """Escape ``\\``, ``%`` and ``_`` so user search text matches literally in ILIKE."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 class PaginatedResponse(SQLModel, Generic[T]):
     """Envelope returned by paginated list endpoints."""
 

@@ -15,7 +15,7 @@ from app.adapters.payment_gateway import (
 )
 from app.database import SessionDep
 from app.models.fee import FeeObligation
-from app.models.pagination import PaginatedResponse, paginate_query
+from app.models.pagination import PaginatedResponse, escape_ilike_literal, paginate_query
 from app.models.payment import (
     Payment,
     PaymentCreate,
@@ -300,6 +300,16 @@ def verify_payment_order(
     require_student_access(student, current_user)
     if not order.gateway_order_id or order.id is None or fee_db.id is None:
         raise HTTPException(400, detail="Payment order has no gateway order ID")
+
+    order_expires_at = order.expires_at
+    if order_expires_at.tzinfo is None:
+        order_expires_at = order_expires_at.replace(tzinfo=timezone.utc)
+    if order.status == "EXPIRED" or datetime.now(timezone.utc) >= order_expires_at:
+        if order.status in {"CREATED", "PENDING"}:
+            order.status = "EXPIRED"
+            session.add(order)
+            session.commit()
+        raise HTTPException(409, detail="Payment order has expired")
 
     if payload.gateway_signature is not None:
         _, key_secret = get_razorpay_credentials()
@@ -641,7 +651,9 @@ def read_all_payments(
         return PaginatedResponse(total=0, page=page, limit=limit, data=[])
 
     if status and status.strip():
-        statement = statement.where(col(Payment.status).ilike(status.strip()))
+        statement = statement.where(
+            col(Payment.status).ilike(escape_ilike_literal(status.strip()), escape="\\")
+        )
     statement = statement.order_by(col(Payment.id))
     return paginate_query(session, statement, page, limit)
 

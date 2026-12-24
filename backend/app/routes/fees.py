@@ -10,7 +10,7 @@ from app.models.fee import (
     FeeResponse,
     FeeUpdate,
 )
-from app.models.pagination import PaginatedResponse, paginate_query
+from app.models.pagination import PaginatedResponse, escape_ilike_literal, paginate_query
 from app.models.payment import Payment
 from app.models.payment_order import PaymentOrder
 from app.models.student import StudentBlueprint
@@ -94,7 +94,11 @@ def read_all_fees(
         return PaginatedResponse(total=0, page=page, limit=limit, data=[])
 
     if month and month.strip():
-        statement = statement.where(col(FeeObligation.month).ilike(month.strip()))
+        statement = statement.where(
+            col(FeeObligation.month).ilike(
+                escape_ilike_literal(month.strip()), escape="\\"
+            )
+        )
     if fee_status is not None:
         statement = statement.where(FeeObligation.fee_status == fee_status)
     statement = statement.order_by(col(FeeObligation.id))
