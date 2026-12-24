@@ -267,6 +267,10 @@ def test_full_parent_registration_to_payment_flow(monkeypatch):
         monkeypatch.setenv("ALLOW_SIMULATED_PAYMENTS", "false")
         monkeypatch.setenv("RAZORPAY_KEY_ID", "rzp_lifecycle_id")
         monkeypatch.setenv("RAZORPAY_KEY_SECRET", key_secret)
+        monkeypatch.setattr(
+            "app.routes.payments.create_order",
+            lambda amount_paise, receipt=None, notes=None: "order_lifecycle_fake_001",
+        )
 
         order_resp = client.post(
             "/api/payments/orders",

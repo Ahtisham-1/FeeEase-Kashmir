@@ -165,6 +165,20 @@ def _cleanup_payment_fixture(ctx: dict) -> None:
         session.commit()
 
 
+def _stub_create_order(monkeypatch):
+    """Fake Razorpay order creation for tests that only need a served order.
+
+    The dedicated gateway-order tests below mock ``urlopen`` instead so the
+    real ``create_order``/``_razorpay_post`` path is exercised.
+    """
+
+    def fake_create_order(amount_paise, receipt=None, notes=None):
+        assert isinstance(amount_paise, int) and amount_paise > 0
+        return f"order_fake_{uuid4().hex[:16]}"
+
+    monkeypatch.setattr("app.routes.payments.create_order", fake_create_order)
+
+
 def test_two_concurrent_payments_cannot_overpay_fee():
     ctx = _setup_parent_with_fee(fee_amount=1000)
     try:
@@ -1209,6 +1223,8 @@ def test_duplicate_gateway_payment_id_is_rejected_by_db_unique_constraint():
 def test_payment_order_two_tab_reuse_expiry_and_guards(monkeypatch):
     from datetime import datetime, timedelta, timezone
 
+    _stub_create_order(monkeypatch)
+
     ctx = _setup_parent_with_fee(fee_amount=1000)
     other_ctx = _setup_parent_with_fee(fee_amount=1000)
     monkeypatch.setenv("ALLOW_SIMULATED_PAYMENTS", "false")
@@ -1299,7 +1315,8 @@ def test_payment_order_two_tab_reuse_expiry_and_guards(monkeypatch):
         _cleanup_payment_fixture(other_ctx)
 
 
-def test_concurrent_payment_order_creation_creates_only_one_active_order():
+def test_concurrent_payment_order_creation_creates_only_one_active_order(monkeypatch):
+    _stub_create_order(monkeypatch)
     ctx = _setup_parent_with_fee(fee_amount=1000)
     try:
         barrier = Barrier(2)
@@ -1327,6 +1344,251 @@ def test_concurrent_payment_order_creation_creates_only_one_active_order():
     finally:
         _cleanup_payment_fixture(ctx)
 
+def test_create_payment_order_uses_real_gateway_order_id(monkeypatch):
+    import base64
+    import json
+
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+    gateway_order_id = f"order_real_{uuid4().hex[:12]}"
+    captured = {}
+
+    class FakeGatewayResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self):
+            return json.dumps(
+                {
+                    "id": gateway_order_id,
+                    "amount": 100000,
+                    "currency": "INR",
+                    "status": "created",
+                }
+            ).encode("utf-8")
+
+    def fake_urlopen(req, timeout=None):
+        captured["req"] = req
+        captured["timeout"] = timeout
+        return FakeGatewayResponse()
+
+    try:
+        monkeypatch.setenv("RAZORPAY_KEY_ID", "rzp_test_id")
+        monkeypatch.setenv("RAZORPAY_KEY_SECRET", "rzp_test_secret")
+        monkeypatch.setattr(
+            "app.adapters.payment_gateway.urllib.request.urlopen",
+            fake_urlopen,
+        )
+        with TestClient(app) as client:
+            res = client.post(
+                "/api/payments/orders",
+                headers=ctx["headers"],
+                json={"fee_id": ctx["fee_id"]},
+            )
+            assert res.status_code == 200
+            body = res.json()
+            assert body["gateway_order_id"] == gateway_order_id
+            assert body["expected_amount"] == 1000
+            assert body["status"] == "CREATED"
+
+        req = captured["req"]
+        assert req.full_url == "https://api.razorpay.com/v1/orders"
+        assert req.get_method() == "POST"
+        assert captured["timeout"] == 10
+        expected_auth = "Basic " + base64.b64encode(
+            b"rzp_test_id:rzp_test_secret"
+        ).decode("ascii")
+        assert req.get_header("Authorization") == expected_auth
+        sent = json.loads(req.data.decode("utf-8"))
+        assert sent == {
+            "amount": 100000,
+            "currency": "INR",
+            "receipt": f"feeease_fee_{ctx['fee_id']}",
+            "notes": {
+                "fee_id": str(ctx["fee_id"]),
+                "school_id": str(ctx["school_id"]),
+            },
+        }
+
+        with Session(engine) as session:
+            orders = session.exec(
+                select(PaymentOrder).where(
+                    PaymentOrder.school_id == ctx["school_id"]
+                )
+            ).all()
+            assert len(orders) == 1
+            assert orders[0].gateway_order_id == gateway_order_id
+    finally:
+        _cleanup_payment_fixture(ctx)
+
+
+def test_create_payment_order_gateway_failure_leaves_no_db_writes(monkeypatch):
+    import urllib.error
+
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+
+    def fake_urlopen(req, timeout=None):
+        raise urllib.error.HTTPError(
+            req.full_url, 500, "boom", hdrs=None, fp=None
+        )
+
+    try:
+        monkeypatch.setenv("RAZORPAY_KEY_ID", "rzp_test_id")
+        monkeypatch.setenv("RAZORPAY_KEY_SECRET", "rzp_test_secret")
+        monkeypatch.setattr(
+            "app.adapters.payment_gateway.urllib.request.urlopen",
+            fake_urlopen,
+        )
+        with TestClient(app) as client:
+            res = client.post(
+                "/api/payments/orders",
+                headers=ctx["headers"],
+                json={"fee_id": ctx["fee_id"]},
+            )
+            assert res.status_code == 502
+
+        with Session(engine) as session:
+            assert (
+                session.exec(
+                    select(PaymentOrder).where(
+                        PaymentOrder.school_id == ctx["school_id"]
+                    )
+                ).all()
+                == []
+            )
+            fee = session.get(FeeObligation, ctx["fee_id"])
+            assert fee is not None and fee.fee_status == "pending"
+    finally:
+        _cleanup_payment_fixture(ctx)
+
+
+def test_create_payment_order_gateway_timeout_leaves_no_db_writes(monkeypatch):
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+
+    def fake_urlopen(req, timeout=None):
+        raise TimeoutError("Simulated Razorpay timeout")
+
+    try:
+        monkeypatch.setenv("RAZORPAY_KEY_ID", "rzp_test_id")
+        monkeypatch.setenv("RAZORPAY_KEY_SECRET", "rzp_test_secret")
+        monkeypatch.setattr(
+            "app.adapters.payment_gateway.urllib.request.urlopen",
+            fake_urlopen,
+        )
+        with TestClient(app) as client:
+            res = client.post(
+                "/api/payments/orders",
+                headers=ctx["headers"],
+                json={"fee_id": ctx["fee_id"]},
+            )
+            assert res.status_code == 502
+
+        with Session(engine) as session:
+            assert (
+                session.exec(
+                    select(PaymentOrder).where(
+                        PaymentOrder.school_id == ctx["school_id"]
+                    )
+                ).all()
+                == []
+            )
+            fee = session.get(FeeObligation, ctx["fee_id"])
+            assert fee is not None and fee.fee_status == "pending"
+    finally:
+        _cleanup_payment_fixture(ctx)
+
+def test_create_payment_order_rejects_mismatched_gateway_amount(monkeypatch):
+    import json
+
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+
+    class FakeGatewayResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self):
+            return json.dumps(
+                {
+                    "id": f"order_mismatch_{uuid4().hex[:12]}",
+                    "amount": 99900,
+                    "currency": "INR",
+                    "status": "created",
+                }
+            ).encode("utf-8")
+
+    def fake_urlopen(req, timeout=None):
+        return FakeGatewayResponse()
+
+    try:
+        monkeypatch.setenv("RAZORPAY_KEY_ID", "rzp_test_id")
+        monkeypatch.setenv("RAZORPAY_KEY_SECRET", "rzp_test_secret")
+        monkeypatch.setattr(
+            "app.adapters.payment_gateway.urllib.request.urlopen",
+            fake_urlopen,
+        )
+        with TestClient(app) as client:
+            res = client.post(
+                "/api/payments/orders",
+                headers=ctx["headers"],
+                json={"fee_id": ctx["fee_id"]},
+            )
+            assert res.status_code == 502
+
+        with Session(engine) as session:
+            assert (
+                session.exec(
+                    select(PaymentOrder).where(
+                        PaymentOrder.school_id == ctx["school_id"]
+                    )
+                ).all()
+                == []
+            )
+    finally:
+        _cleanup_payment_fixture(ctx)
+
+
+def test_create_payment_order_gateway_auth_failure_is_503(monkeypatch):
+    import urllib.error
+
+    ctx = _setup_parent_with_fee(fee_amount=1000)
+
+    def fake_urlopen(req, timeout=None):
+        raise urllib.error.HTTPError(
+            req.full_url, 401, "unauthorized", hdrs=None, fp=None
+        )
+
+    try:
+        monkeypatch.setenv("RAZORPAY_KEY_ID", "rzp_test_id")
+        monkeypatch.setenv("RAZORPAY_KEY_SECRET", "wrong_secret")
+        monkeypatch.setattr(
+            "app.adapters.payment_gateway.urllib.request.urlopen",
+            fake_urlopen,
+        )
+        with TestClient(app) as client:
+            res = client.post(
+                "/api/payments/orders",
+                headers=ctx["headers"],
+                json={"fee_id": ctx["fee_id"]},
+            )
+            assert res.status_code == 503
+
+        with Session(engine) as session:
+            assert (
+                session.exec(
+                    select(PaymentOrder).where(
+                        PaymentOrder.school_id == ctx["school_id"]
+                    )
+                ).all()
+                == []
+            )
+    finally:
+        _cleanup_payment_fixture(ctx)
+
 
 def _sign_razorpay_webhook(raw_body: bytes, secret: str) -> str:
     import hashlib
@@ -1335,9 +1597,11 @@ def _sign_razorpay_webhook(raw_body: bytes, secret: str) -> str:
     return hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
 
 
-def test_webhook_security_guards_and_idempotent_replay():
+def test_webhook_security_guards_and_idempotent_replay(monkeypatch):
     from datetime import datetime, timezone
     import json
+
+    _stub_create_order(monkeypatch)
 
     ctx_a = _setup_parent_with_fee(fee_amount=1000)
     ctx_b = _setup_parent_with_fee(fee_amount=1000)
@@ -1497,6 +1761,7 @@ def test_verify_and_webhook_race_settle_once_with_invalid_signature_guard(monkey
     import json
     from app.adapters.payment_gateway import GatewayPaymentSnapshot
 
+    _stub_create_order(monkeypatch)
     ctx = _setup_parent_with_fee(fee_amount=1000)
     other_ctx = _setup_parent_with_fee(fee_amount=1000)
     webhook_secret = f"whsec_race_{uuid4().hex[:8]}"
@@ -1627,9 +1892,11 @@ def test_verify_and_webhook_race_settle_once_with_invalid_signature_guard(monkey
         _cleanup_payment_fixture(other_ctx)
 
 
-def test_late_payment_failed_and_late_overpayment_recovery():
+def test_late_payment_failed_and_late_overpayment_recovery(monkeypatch):
     from datetime import datetime, timedelta, timezone
     import json
+
+    _stub_create_order(monkeypatch)
 
     ctx_paid = _setup_parent_with_fee(fee_amount=1000)
     ctx_late = _setup_parent_with_fee(fee_amount=1000)
@@ -1841,6 +2108,7 @@ def test_reconcile_stuck_orders_settles_captured_and_expires_unpaid(monkeypatch)
     from app.adapters.payment_gateway import GatewayPaymentSnapshot
     from app.services.payment_reconciliation import reconcile_stuck_orders
 
+    _stub_create_order(monkeypatch)
     ctx_captured = _setup_parent_with_fee(fee_amount=1000)
     ctx_unpaid = _setup_parent_with_fee(fee_amount=1000)
     try:
@@ -1912,7 +2180,8 @@ def test_reconcile_stuck_orders_settles_captured_and_expires_unpaid(monkeypatch)
         _cleanup_payment_fixture(ctx_unpaid)
 
 
-def test_audit_log_and_admin_payment_reversal_recalculates_fee_status():
+def test_audit_log_and_admin_payment_reversal_recalculates_fee_status(monkeypatch):
+    _stub_create_order(monkeypatch)
     ctx = _setup_parent_with_fee(fee_amount=1000)
     other_ctx = _setup_parent_with_fee(fee_amount=1000)
     suffix = uuid4().hex[:8]
@@ -2070,6 +2339,7 @@ def test_reversed_gateway_order_blocks_new_settlement_and_preserves_status_on_re
     import json
     from app.adapters.payment_gateway import GatewayPaymentSnapshot
 
+    _stub_create_order(monkeypatch)
     ctx = _setup_parent_with_fee(fee_amount=1000)
     suffix = uuid4().hex[:8]
     secret = f"whsec_rev_{suffix}"
@@ -2184,6 +2454,7 @@ def test_db_commit_rollback_and_gateway_timeout_leave_no_partial_state(monkeypat
     monkeypatch.setenv("ALLOW_SIMULATED_PAYMENTS", "true")
     monkeypatch.setenv("RAZORPAY_KEY_ID", "rzp_test_key")
     monkeypatch.setenv("RAZORPAY_KEY_SECRET", "rzp_test_secret")
+    _stub_create_order(monkeypatch)
 
     orig_commit = Session.commit
 
@@ -2281,6 +2552,7 @@ def test_admin_reconcile_endpoint_is_tenant_scoped_and_admin_only(monkeypatch):
     from app.adapters.payment_gateway import GatewayPaymentSnapshot
     from app.main import _run_reconcile_pass
 
+    _stub_create_order(monkeypatch)
     ctx_a = _setup_parent_with_fee(fee_amount=1000)
     ctx_b = _setup_parent_with_fee(fee_amount=1000)
     suffix = uuid4().hex[:8]

@@ -3,12 +3,15 @@ from dataclasses import dataclass
 import hashlib
 import hmac
 import json
+import logging
 import os
 import urllib.error
 import urllib.parse
 import urllib.request
 
 from fastapi import HTTPException
+
+logger = logging.getLogger(__name__)
 
 GATEWAY_TIMEOUT_SECONDS = 10
 
@@ -94,6 +97,80 @@ def _razorpay_get(path: str) -> dict:
     if not isinstance(data, dict):
         raise HTTPException(502, detail="Malformed response from payment gateway")
     return data
+
+
+def _razorpay_post(path: str, payload: dict) -> dict:
+    key_id, key_secret = get_razorpay_credentials()
+    encoded_auth = base64.b64encode(f"{key_id}:{key_secret}".encode("utf-8")).decode(
+        "ascii"
+    )
+    req = urllib.request.Request(
+        f"https://api.razorpay.com/v1/{path}",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Basic {encoded_auth}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=GATEWAY_TIMEOUT_SECONDS) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        # Log only the upstream status code and path — never the response
+        # body or credentials — so a config failure (401/403) is separable
+        # from a transient gateway outage in server logs.
+        logger.warning("Razorpay POST %s failed with status %s", path, exc.code)
+        if exc.code in {401, 403}:
+            raise HTTPException(
+                503, detail="Payment gateway credentials are not configured"
+            )
+        raise HTTPException(502, detail="Payment gateway request failed")
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
+        raise HTTPException(502, detail="Payment gateway unavailable")
+
+    if not isinstance(data, dict):
+        raise HTTPException(502, detail="Malformed response from payment gateway")
+    return data
+
+
+def create_order(
+    amount_paise: int,
+    receipt: str | None = None,
+    notes: dict[str, str] | None = None,
+) -> str:
+    """Create a Razorpay order and return its gateway order id (``order_…``)."""
+    if (
+        isinstance(amount_paise, bool)
+        or not isinstance(amount_paise, int)
+        or amount_paise <= 0
+    ):
+        raise HTTPException(400, detail="Invalid gateway order amount")
+
+    payload: dict = {"amount": amount_paise, "currency": "INR"}
+    if receipt and receipt.strip():
+        payload["receipt"] = receipt.strip()
+    if notes:
+        payload["notes"] = {key: str(value) for key, value in notes.items()}
+
+    data = _razorpay_post("orders", payload)
+    gateway_order_id = data.get("id")
+    response_amount = data.get("amount")
+    response_currency = data.get("currency")
+    response_status = data.get("status")
+    if (
+        not isinstance(gateway_order_id, str)
+        or not gateway_order_id.startswith("order_")
+        or isinstance(response_amount, bool)
+        or not isinstance(response_amount, int)
+        or response_amount != amount_paise
+        or not isinstance(response_currency, str)
+        or response_currency.upper() != "INR"
+        or not isinstance(response_status, str)
+        or response_status.lower() != "created"
+    ):
+        raise HTTPException(502, detail="Malformed response from payment gateway")
+    return gateway_order_id
 
 
 def _parse_razorpay_payment(

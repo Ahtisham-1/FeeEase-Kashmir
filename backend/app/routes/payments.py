@@ -2,13 +2,13 @@ import hashlib
 import os
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
-from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 
 from app.adapters.payment_gateway import (
+    create_order,
     fetch_gateway_payment,
     get_razorpay_credentials,
     verify_checkout_signature,
@@ -215,14 +215,29 @@ def create_payment_order(
             detail="An active payment order already exists for this fee",
         )
 
+    fee_id = fee_db.id
+    school_id = fee_db.school_id
+    user_id = current_user.id
+
+    # Commit the validation transaction (including any EXPIRED transitions
+    # above) to release the fee row lock before the external gateway call,
+    # mirroring verify_payment_order. No PaymentOrder has been added yet,
+    # so a gateway failure/timeout creates no order or payment writes.
+    session.commit()
+    gateway_order_id = create_order(
+        amount_paise=order_amount * 100,
+        receipt=f"feeease_fee_{fee_id}",
+        notes={"fee_id": str(fee_id), "school_id": str(school_id)},
+    )
+
     order = PaymentOrder(
-        school_id=fee_db.school_id,
-        fee_id=fee_db.id,
-        user_id=current_user.id,
+        school_id=school_id,
+        fee_id=fee_id,
+        user_id=user_id,
         expected_amount=order_amount,
         currency="INR",
         gateway_provider=payload.gateway_provider,
-        gateway_order_id=f"order_local_{uuid4().hex[:16]}",
+        gateway_order_id=gateway_order_id,
         status="CREATED",
         created_at=now,
         expires_at=now + timedelta(minutes=PAYMENT_ORDER_TTL_MINUTES),
@@ -234,6 +249,21 @@ def create_payment_order(
         return order
     except IntegrityError:
         session.rollback()
+        # A concurrent request may have committed the active order while
+        # this request was calling the gateway; return it if it matches.
+        existing_order = session.exec(
+            select(PaymentOrder).where(
+                PaymentOrder.fee_id == fee_id,
+                col(PaymentOrder.status).in_(["CREATED", "PENDING"]),
+            )
+        ).first()
+        if (
+            existing_order is not None
+            and existing_order.user_id == user_id
+            and existing_order.expected_amount == order_amount
+            and existing_order.gateway_provider == payload.gateway_provider
+        ):
+            return existing_order
         raise HTTPException(
             status_code=409,
             detail="An active payment order already exists for this fee",
