@@ -382,3 +382,69 @@ test("schoolDataController.processPayment populates error and resets isProcessin
 
   stop();
 });
+
+test("schoolDataController.createOrderForFee and verifyOrderAndRefresh guard concurrency and resync ledger", async () => {
+  let fetchCalls = 0;
+
+  const controller = createSchoolDataController({
+    getStudents: async () => {
+      fetchCalls += 1;
+      return [STUDENT_1];
+    },
+    getFees: async () => [FEE_1],
+    getPayments: async () => [],
+    createPaymentOrder: async (payload) => ({
+      id: 77,
+      schoolId: 1,
+      feeId: payload.fee_id,
+      userId: 9,
+      expectedAmount: payload.amount ?? 2000,
+      currency: "INR",
+      gatewayProvider: "razorpay",
+      gatewayOrderId: "order_rzp_77",
+      status: "CREATED",
+      createdAt: "2026-04-06T09:00:00Z",
+      expiresAt: "2026-04-06T09:15:00Z",
+    }),
+    verifyPaymentOrder: async (orderId, data) => {
+      if (orderId === 77) {
+        throw new ApiError("Gateway timeout", 502, "http");
+      }
+      return {
+        id: "901",
+        amount: 2000,
+        dateTime: "2026-04-06T09:01:00Z",
+        belongsTo: "10",
+        status: "SUCCESS",
+        gatewayPaymentId: data.gateway_payment_id,
+      };
+    },
+    onStateChange: () => {},
+  });
+
+  const stop = controller.start();
+  await flushMicrotasks();
+  assert.equal(fetchCalls, 1);
+
+  const order = await controller.createOrderForFee(101, 2000);
+  assert.equal(order.gatewayOrderId, "order_rzp_77");
+  assert.equal(controller.getState().isProcessingPayment, false);
+
+  await assert.rejects(
+    () => controller.verifyOrderAndRefresh(77, { gateway_payment_id: "pay_1" }),
+    /Gateway timeout/,
+  );
+  // Ledger must still resync after a non-401 verify error so webhook-settled payments show up.
+  assert.equal(fetchCalls, 2);
+  assert.equal(controller.getState().isProcessingPayment, false);
+
+  const verified = await controller.verifyOrderAndRefresh(78, {
+    gateway_payment_id: "pay_2",
+    gateway_signature: "sig_2",
+  });
+  assert.equal(verified.id, "901");
+  assert.equal(fetchCalls, 3);
+  assert.equal(controller.getState().isProcessingPayment, false);
+
+  stop();
+});

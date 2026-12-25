@@ -1,12 +1,21 @@
 import { ApiError } from "../services/apiClient";
 import { getFees } from "../services/feeApi";
 import {
+  createPaymentOrder,
   getPayments,
   sendPayment,
+  verifyPaymentOrder,
   type NewPaymentData,
+  type PaymentOrderCreateData,
+  type PaymentOrderVerifyData,
 } from "../services/paymentApi";
 import { getStudents } from "../services/studentApi";
-import type { FeeObligation, Payment, Student } from "../types/index";
+import type {
+  FeeObligation,
+  Payment,
+  PaymentOrder,
+  Student,
+} from "../types/index";
 import { buildFifoPaymentAllocations } from "../utils/feeCalculator";
 import { generateIdempotencyKey } from "../utils/idempotency";
 
@@ -29,6 +38,11 @@ export interface SchoolDataControllerDeps {
     data: NewPaymentData,
     idempotencyKey?: string,
   ) => Promise<Payment>;
+  createPaymentOrder?: (data: PaymentOrderCreateData) => Promise<PaymentOrder>;
+  verifyPaymentOrder?: (
+    orderId: number,
+    data: PaymentOrderVerifyData,
+  ) => Promise<Payment>;
   onStateChange: (state: SchoolDataState) => void;
 }
 
@@ -37,6 +51,11 @@ export interface SchoolDataController {
   refreshData(): Promise<boolean>;
   setSelectedStudentId(studentId: string): void;
   processPayment(amount: number): Promise<void>;
+  createOrderForFee(feeId: number, amount?: number): Promise<PaymentOrder>;
+  verifyOrderAndRefresh(
+    orderId: number,
+    data: PaymentOrderVerifyData,
+  ): Promise<Payment>;
   getState(): SchoolDataState;
 }
 
@@ -70,6 +89,8 @@ export function createSchoolDataController(
   const fetchFees = deps.getFees ?? getFees;
   const fetchPayments = deps.getPayments ?? getPayments;
   const submitPayment = deps.sendPayment ?? sendPayment;
+  const requestPaymentOrder = deps.createPaymentOrder ?? createPaymentOrder;
+  const confirmPaymentOrder = deps.verifyPaymentOrder ?? verifyPaymentOrder;
 
   let state: SchoolDataState = {
     students: [],
@@ -268,11 +289,95 @@ export function createSchoolDataController(
     }
   }
 
+  async function createOrderForFee(
+    feeId: number,
+    amount?: number,
+  ): Promise<PaymentOrder> {
+    if (disposed) {
+      throw new Error("School session ended before payment could start.");
+    }
+    if (paymentInFlight) {
+      throw new Error("A payment is already in progress. Please wait.");
+    }
+    if (!Number.isSafeInteger(feeId) || feeId <= 0) {
+      throw new Error("Invalid fee obligation selected.");
+    }
+
+    paymentInFlight = true;
+    commitState({
+      ...state,
+      isProcessingPayment: true,
+    });
+
+    try {
+      const payload: PaymentOrderCreateData = {
+        fee_id: feeId,
+        gateway_provider: "razorpay",
+      };
+      if (amount !== undefined) {
+        payload.amount = amount;
+      }
+      return await requestPaymentOrder(payload);
+    } finally {
+      paymentInFlight = false;
+      if (!disposed) {
+        commitState({
+          ...state,
+          isProcessingPayment: false,
+        });
+      }
+    }
+  }
+
+  async function verifyOrderAndRefresh(
+    orderId: number,
+    data: PaymentOrderVerifyData,
+  ): Promise<Payment> {
+    if (disposed) {
+      throw new Error("School session ended before verification completed.");
+    }
+    if (paymentInFlight) {
+      throw new Error("A payment verification is already in progress.");
+    }
+
+    paymentInFlight = true;
+    commitState({
+      ...state,
+      isProcessingPayment: true,
+    });
+
+    let skipFinallyRefresh = false;
+    try {
+      return await confirmPaymentOrder(orderId, data);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        skipFinallyRefresh = true;
+      }
+      throw error;
+    } finally {
+      try {
+        if (!disposed && !skipFinallyRefresh) {
+          await runLoad(true).catch(() => false);
+        }
+      } finally {
+        paymentInFlight = false;
+        if (!disposed) {
+          commitState({
+            ...state,
+            isProcessingPayment: false,
+          });
+        }
+      }
+    }
+  }
+
   return {
     start,
     refreshData,
     setSelectedStudentId,
     processPayment,
+    createOrderForFee,
+    verifyOrderAndRefresh,
     getState: () => state,
   };
 }

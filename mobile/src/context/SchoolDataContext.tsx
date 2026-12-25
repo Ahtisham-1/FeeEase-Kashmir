@@ -10,6 +10,8 @@ import {
   type ReactNode,
 } from "react";
 
+import type { Payment, PaymentOrder } from "../types/index";
+import type { PaymentOrderVerifyData } from "../services/paymentApi";
 import { useAuth } from "./AuthContext";
 import {
   createSchoolDataController,
@@ -21,6 +23,11 @@ export interface SchoolDataContextValue extends SchoolDataState {
   refreshData: () => Promise<boolean>;
   setSelectedStudentId: (studentId: string) => void;
   processPayment: (amount: number) => Promise<void>;
+  createOrderForFee: (feeId: number, amount?: number) => Promise<PaymentOrder>;
+  verifyOrderAndRefresh: (
+    orderId: number,
+    data: PaymentOrderVerifyData,
+  ) => Promise<Payment>;
 }
 
 const SchoolDataContext = createContext<SchoolDataContextValue | null>(null);
@@ -93,14 +100,48 @@ export function SchoolDataProvider({
     return controller.processPayment(amount);
   }, []);
 
+  const createOrderForFee = useCallback(
+    async (feeId: number, amount?: number): Promise<PaymentOrder> => {
+      const controller = controllerRef.current;
+      if (!controller) {
+        throw new Error("School session is not active.");
+      }
+      return controller.createOrderForFee(feeId, amount);
+    },
+    [],
+  );
+
+  const verifyOrderAndRefresh = useCallback(
+    async (
+      orderId: number,
+      data: PaymentOrderVerifyData,
+    ): Promise<Payment> => {
+      const controller = controllerRef.current;
+      if (!controller) {
+        throw new Error("School session is not active.");
+      }
+      return controller.verifyOrderAndRefresh(orderId, data);
+    },
+    [],
+  );
+
   const value = useMemo<SchoolDataContextValue>(
     () => ({
       ...state,
       refreshData,
       setSelectedStudentId,
       processPayment,
+      createOrderForFee,
+      verifyOrderAndRefresh,
     }),
-    [state, refreshData, setSelectedStudentId, processPayment],
+    [
+      state,
+      refreshData,
+      setSelectedStudentId,
+      processPayment,
+      createOrderForFee,
+      verifyOrderAndRefresh,
+    ],
   );
 
   return (
