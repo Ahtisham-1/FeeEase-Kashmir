@@ -177,7 +177,7 @@ export default function PayFeesScreen() {
         : `Payment of ${formatRupees(lastPaidAmount)} verified! Ledger and receipts are updated.`;
 
   function handleSelectObligation(feeId: string) {
-    if (isBusy) return;
+    if (isBusy || pendingStatusCheck) return;
     setSelectedFeeId(feeId);
     setAmountInput("");
     setValidationError(null);
@@ -545,8 +545,11 @@ export default function PayFeesScreen() {
                             key={item.id}
                             accessibilityRole="button"
                             accessibilityLabel={`${item.month} ${item.academicYear}, due ${formatRupees(item.remainingDue)}`}
-                            accessibilityState={{ selected: isSelected }}
-                            disabled={isBusy}
+                            accessibilityState={{
+                              selected: isSelected,
+                              disabled: isBusy || pendingStatusCheck,
+                            }}
+                            disabled={isBusy || pendingStatusCheck}
                             onPress={() => handleSelectObligation(item.id)}
                             style={[
                               styles.monthPill,

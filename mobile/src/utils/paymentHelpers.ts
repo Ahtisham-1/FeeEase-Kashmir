@@ -41,13 +41,6 @@ export function validatePaymentInput(
     };
   }
 
-  if (cleaned.startsWith("-")) {
-    return {
-      valid: false,
-      message: "Please enter a valid positive payment amount.",
-    };
-  }
-
   if (!/^\d+(?:\.\d+)?$/.test(cleaned)) {
     return {
       valid: false,
