@@ -51,6 +51,39 @@ function assertValidEmail(normalizedEmail: string): void {
   }
 }
 
+function getUtf8ByteLength(value: string): number {
+  let bytes = 0;
+  for (const ch of value) {
+    const cp = ch.codePointAt(0) ?? 0;
+    bytes += cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4;
+  }
+  return bytes;
+}
+
+function assertValidRegistrationPassword(password: string): void {
+  if (password.length < 8) {
+    throw new ApiError(
+      "Password must contain at least 8 characters.",
+      400,
+      "validation",
+    );
+  }
+  if (getUtf8ByteLength(password) > 72) {
+    throw new ApiError(
+      "Password must not exceed 72 UTF-8 bytes.",
+      400,
+      "validation",
+    );
+  }
+  if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+    throw new ApiError(
+      "Password must include at least one letter and one number.",
+      400,
+      "validation",
+    );
+  }
+}
+
 function parseAuthMessageResponse(raw: unknown): AuthMessageResponse {
   const record = expectRecord(raw, "auth");
   if (!hasSafeOwnKey(record, "message") || typeof record.message !== "string") {
@@ -154,13 +187,7 @@ export function createAuthApi(client: AuthClient = defaultAuthClient): AuthApi {
       );
     }
     assertValidEmail(normalizedEmail);
-    if (password.length < 6) {
-      throw new ApiError(
-        "Password must be at least 6 characters.",
-        400,
-        "validation",
-      );
-    }
+    assertValidRegistrationPassword(password);
 
     // Mobile registration always forces role="parent" so admin accounts cannot be created here.
     const raw = await client.requestJson<unknown>("/api/auth/register", {

@@ -130,7 +130,7 @@ export default function RegisterScreen() {
                   accessibilityLabel="Password"
                   value={password}
                   onChangeText={setPassword}
-                  placeholder="At least 6 characters"
+                  placeholder="8+ characters with a letter and number"
                   placeholderTextColor={COLORS.textMuted}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"

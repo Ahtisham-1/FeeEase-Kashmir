@@ -70,7 +70,7 @@ function decodeBase64UrlBytes(segment: string): Uint8Array | null {
 }
 
 // Pure-JS strict UTF-8 decoder (Hermes does not provide global TextDecoder consistently).
-export function decodeUtf8Bytes(bytes: Uint8Array): string | null {
+function decodeUtf8Bytes(bytes: Uint8Array): string | null {
   const codePoints: number[] = [];
   let i = 0;
 

@@ -52,8 +52,5 @@ export function getPendingRegistration(
 }
 
 export function clearPendingRegistration(): void {
-  if (pendingRegistration) {
-    pendingRegistration = { email: "", password: "", createdAt: 0 };
-  }
   pendingRegistration = null;
 }
