@@ -127,26 +127,41 @@ export function calculateSequentialFeeKnockout(
   obligations: FeeObligation[],
   payments: Payment[],
 ): KnockoutFeeItem[] {
-  const studentObligations = obligations.filter(
-    (o) => o.studentId === studentId && o.feeStatus !== "cancelled",
-  );
-  const studentSuccessfulPayments = payments.filter(
-    (p) => p.belongsTo === studentId && p.status === "SUCCESS",
-  );
-  let remainingWallet = studentSuccessfulPayments.reduce(
-    (acc, curr) => acc + toSafeMoney(curr.amount),
-    0,
-  );
+  const chronologicalObligations = obligations
+    .filter((o) => o.studentId === studentId && o.feeStatus !== "cancelled")
+    .sort(compareObligationsChronologically);
+  const activeFeeIds = new Set(chronologicalObligations.map((o) => o.id));
 
-  const chronologicalObligations = [...studentObligations].sort(
-    compareObligationsChronologically,
-  );
+  // Credit feeId-attributed SUCCESS payments directly to their own obligation so
+  // out-of-order single-month payments match backend fee_status; FIFO any remainder.
+  const directPaidByFeeId = new Map<string, number>();
+  let remainingWallet = 0;
+
+  for (const payment of payments) {
+    if (payment.belongsTo !== studentId || payment.status !== "SUCCESS") {
+      continue;
+    }
+    const safeAmount = toSafeMoney(payment.amount);
+    if (payment.feeId && activeFeeIds.has(payment.feeId)) {
+      directPaidByFeeId.set(
+        payment.feeId,
+        (directPaidByFeeId.get(payment.feeId) ?? 0) + safeAmount,
+      );
+    } else {
+      remainingWallet += safeAmount;
+    }
+  }
 
   return chronologicalObligations.map((obligation) => {
     const safeFeeAmount = toSafeMoney(obligation.feeAmount);
-    const allocatedToThisMonth = Math.min(remainingWallet, safeFeeAmount);
-    remainingWallet -= allocatedToThisMonth;
+    const directPaid = Math.min(
+      safeFeeAmount,
+      directPaidByFeeId.get(obligation.id) ?? 0,
+    );
+    const fromWallet = Math.min(remainingWallet, safeFeeAmount - directPaid);
+    remainingWallet -= fromWallet;
 
+    const allocatedToThisMonth = directPaid + fromWallet;
     const remainingDue = safeFeeAmount - allocatedToThisMonth;
     const isCovered = remainingDue === 0;
 

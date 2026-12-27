@@ -11,14 +11,6 @@ export type PaymentStatus =
 
 export type GatewayProvider = "razorpay";
 
-export type PaymentOrderStatus =
-  | "CREATED"
-  | "PENDING"
-  | "SETTLED"
-  | "FAILED"
-  | "EXPIRED"
-  | "OVERPAYMENT_REFUND_NEEDED";
-
 export interface CurrentUser {
   id: number;
   email: string;

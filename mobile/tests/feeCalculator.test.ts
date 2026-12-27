@@ -360,3 +360,25 @@ test("fifo sorting normalizes month case, tie-breaks numeric IDs, and skips sett
     ],
   );
 });
+
+test("feeId-attributed SUCCESS payments settle their own obligation without marking older months paid", () => {
+  const obligations: FeeObligation[] = [
+    { id: "1", studentId: "10", feeAmount: 2000, month: "January", academicYear: 2026, feeType: "tuition", feeStatus: "pending" },
+    { id: "2", studentId: "10", feeAmount: 2500, month: "February", academicYear: 2026, feeType: "tuition+transport", feeStatus: "paid" },
+  ];
+  const payments: Payment[] = [
+    { id: "p1", amount: 2500, dateTime: "2026-02-05T10:00:00Z", belongsTo: "10", status: "SUCCESS", feeId: "2" },
+    { id: "p2", amount: 500, dateTime: "2026-02-06T10:00:00Z", belongsTo: "10", status: "SUCCESS" },
+  ];
+
+  const schedule = calculateSequentialFeeKnockout("10", obligations, payments);
+  assert.equal(schedule[0].id, "1");
+  assert.equal(schedule[0].paidAmount, 500);
+  assert.equal(schedule[0].remainingDue, 1500);
+  assert.equal(schedule[0].feeStatus, "partially_paid");
+
+  assert.equal(schedule[1].id, "2");
+  assert.equal(schedule[1].paidAmount, 2500);
+  assert.equal(schedule[1].remainingDue, 0);
+  assert.equal(schedule[1].feeStatus, "paid");
+});
