@@ -97,7 +97,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.bg,
   },
   container: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: "center",
     padding: SPACING.xl,
   },

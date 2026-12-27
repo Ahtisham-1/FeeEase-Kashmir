@@ -57,15 +57,16 @@ export default function VerifyOtpScreen() {
     };
   }, []);
 
+  const cooldownActive = cooldownSeconds > 0;
   useEffect(() => {
-    if (cooldownSeconds <= 0) return;
+    if (!cooldownActive) return;
 
     const timer = setInterval(() => {
       setCooldownSeconds((prev) => Math.max(0, prev - 1));
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [cooldownSeconds]);
+  }, [cooldownActive]);
 
   if (!email) {
     return (

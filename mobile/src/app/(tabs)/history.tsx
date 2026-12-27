@@ -15,7 +15,57 @@ import { StudentSelectorCard } from "@/src/components/parent/StudentSelectorCard
 import { useSchoolData } from "@/src/context/SchoolDataContext";
 import { COLORS, RADII, SPACING } from "@/src/theme/tokens";
 import { resolveActiveStudent } from "@/src/utils/feeLedgerViewModel";
-import { buildReceiptListViewModel } from "@/src/utils/paymentHelpers";
+import {
+  buildReceiptListViewModel,
+  type ReceiptTone,
+} from "@/src/utils/paymentHelpers";
+
+const RECEIPT_TONE_STYLES = {
+  success: {
+    card: "receiptSuccessBorder",
+    amount: "amountSuccess",
+    pill: "pillSuccess",
+    pillText: "pillTextSuccess",
+    note: "failureNote",
+  },
+  pending: {
+    card: "receiptWarningBorder",
+    amount: "amountWarning",
+    pill: "pillWarning",
+    pillText: "pillTextWarning",
+    note: "warningNote",
+  },
+  warning: {
+    card: "receiptWarningBorder",
+    amount: "amountWarning",
+    pill: "pillWarning",
+    pillText: "pillTextWarning",
+    note: "warningNote",
+  },
+  neutral: {
+    card: "receiptNeutralBorder",
+    amount: "amountNeutral",
+    pill: "pillNeutral",
+    pillText: "pillTextNeutral",
+    note: "neutralNote",
+  },
+  danger: {
+    card: "receiptFailedBorder",
+    amount: "amountFailed",
+    pill: "pillFailed",
+    pillText: "pillTextFailed",
+    note: "failureNote",
+  },
+} as const satisfies Record<
+  ReceiptTone,
+  {
+    card: keyof typeof styles;
+    amount: keyof typeof styles;
+    pill: keyof typeof styles;
+    pillText: keyof typeof styles;
+    note: keyof typeof styles;
+  }
+>;
 
 export default function ReceiptHistoryScreen() {
   const {
@@ -144,55 +194,14 @@ export default function ReceiptHistoryScreen() {
               ) : (
                 <View style={styles.list}>
                   {receipts.map((receipt) => {
-                    const cardToneStyle =
-                      receipt.tone === "success"
-                        ? styles.receiptSuccessBorder
-                        : receipt.tone === "pending" ||
-                            receipt.tone === "warning"
-                          ? styles.receiptWarningBorder
-                          : receipt.tone === "neutral"
-                            ? styles.receiptNeutralBorder
-                            : styles.receiptFailedBorder;
-                    const amountToneStyle =
-                      receipt.tone === "success"
-                        ? styles.amountSuccess
-                        : receipt.tone === "pending" ||
-                            receipt.tone === "warning"
-                          ? styles.amountWarning
-                          : receipt.tone === "neutral"
-                            ? styles.amountNeutral
-                            : styles.amountFailed;
-                    const pillToneStyle =
-                      receipt.tone === "success"
-                        ? styles.pillSuccess
-                        : receipt.tone === "pending" ||
-                            receipt.tone === "warning"
-                          ? styles.pillWarning
-                          : receipt.tone === "neutral"
-                            ? styles.pillNeutral
-                            : styles.pillFailed;
-                    const pillTextToneStyle =
-                      receipt.tone === "success"
-                        ? styles.pillTextSuccess
-                        : receipt.tone === "pending" ||
-                            receipt.tone === "warning"
-                          ? styles.pillTextWarning
-                          : receipt.tone === "neutral"
-                            ? styles.pillTextNeutral
-                            : styles.pillTextFailed;
-                    const noteToneStyle =
-                      receipt.tone === "pending" || receipt.tone === "warning"
-                        ? styles.warningNote
-                        : receipt.tone === "neutral"
-                          ? styles.neutralNote
-                          : styles.failureNote;
+                    const toneStyles = RECEIPT_TONE_STYLES[receipt.tone];
 
                     return (
                     <View
                       key={receipt.id}
                       accessible
                       accessibilityLabel={`Receipt ${receipt.id}, ${receipt.amountFormatted}, ${receipt.statusLabel}, ${receipt.timestampFormatted}${receipt.failureNote ? `, ${receipt.failureNote}` : ""}`}
-                      style={[styles.receiptCard, cardToneStyle]}
+                      style={[styles.receiptCard, styles[toneStyles.card]]}
                     >
                       <View style={styles.receiptMeta}>
                         <Text style={styles.receiptId}>
@@ -202,7 +211,7 @@ export default function ReceiptHistoryScreen() {
                           {receipt.timestampFormatted}
                         </Text>
                         {receipt.failureNote ? (
-                          <Text style={noteToneStyle}>
+                          <Text style={styles[toneStyles.note]}>
                             {receipt.failureNote}
                           </Text>
                         ) : null}
@@ -212,15 +221,15 @@ export default function ReceiptHistoryScreen() {
                         <Text
                           style={[
                             styles.receiptAmount,
-                            amountToneStyle,
+                            styles[toneStyles.amount],
                             receipt.strikeAmount && styles.amountStrikethrough,
                           ]}
                         >
                           {receipt.amountFormatted}
                         </Text>
-                        <View style={[styles.statusPill, pillToneStyle]}>
+                        <View style={[styles.statusPill, styles[toneStyles.pill]]}>
                           <Text
-                            style={[styles.statusPillText, pillTextToneStyle]}
+                            style={[styles.statusPillText, styles[toneStyles.pillText]]}
                           >
                             {receipt.statusLabel}
                           </Text>
