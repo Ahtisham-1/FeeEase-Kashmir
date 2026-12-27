@@ -25,7 +25,7 @@ export function isActiveOtpConflictError(error: unknown): boolean {
 export function formatPhoneOtpError(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
     if (error.message === "Verification failed") {
-      return "Verification failed — no matching parent record was found for this phone number. Please confirm your registered number with the school office.";
+      return "Verification failed — we could not match a unique parent record for this phone number. Please confirm your registered number with the school office.";
     }
     return error.message;
   }

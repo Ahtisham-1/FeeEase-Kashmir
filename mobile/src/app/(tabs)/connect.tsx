@@ -54,15 +54,16 @@ export default function ConnectSchoolScreen() {
     };
   }, []);
 
+  const cooldownActive = cooldownSeconds > 0;
   useEffect(() => {
-    if (cooldownSeconds <= 0) return;
+    if (!cooldownActive) return;
 
     const timer = setInterval(() => {
-      setCooldownSeconds((prev) => Math.max(0, prev - 1));
+      setCooldownSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [cooldownSeconds]);
+  }, [cooldownActive]);
 
   function clearBanners() {
     setErrorMessage(null);
