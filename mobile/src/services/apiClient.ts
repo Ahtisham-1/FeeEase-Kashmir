@@ -65,7 +65,11 @@ function isDevRuntime(): boolean {
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
 }
 
 function isPrivateOrLoopbackHost(hostname: string): boolean {
@@ -358,6 +362,7 @@ async function fetchTextWithTimeout(
         Number.isFinite(contentLength) &&
         contentLength > MAX_RESPONSE_BYTES
       ) {
+        controller.abort();
         throw new ApiError(
           "Server response exceeded maximum allowed size.",
           response.status,
@@ -404,7 +409,7 @@ export interface PaginatedResponse<T> {
 }
 
 const MAX_PAGINATION_PAGES = 100;
-export const DEFAULT_PAGINATION_LIMIT = 100;
+const DEFAULT_PAGINATION_LIMIT = 100;
 
 export function buildQueryString(
   params?: Record<string, string | number | undefined>,
@@ -446,7 +451,7 @@ export function unwrapPaginated<T>(
   }
   if (
     isRecord(value) &&
-    "data" in value &&
+    Object.prototype.hasOwnProperty.call(value, "data") &&
     Array.isArray(value.data)
   ) {
     const total =
@@ -665,10 +670,6 @@ function getDefaultClient(): ApiClient {
     defaultClient = createApiClient();
   }
   return defaultClient;
-}
-
-export function getApiBase(): string {
-  return getDefaultClient().API_BASE;
 }
 
 export async function requestJson<T>(
