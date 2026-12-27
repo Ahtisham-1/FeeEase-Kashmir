@@ -31,6 +31,12 @@ export interface StudentLedgerViewModel {
   rows: FeeRowViewModel[];
 }
 
+function formatFeeTypeLabel(feeType: FeeObligation["feeType"]): string {
+  return feeType === "tuition+transport"
+    ? "Tuition + Bus Transport"
+    : "Tuition Fee";
+}
+
 /** Resolves the currently selected child, falling back to the first child when needed. */
 export function resolveActiveStudent(
   students: readonly Student[],
@@ -81,10 +87,7 @@ export function buildStudentLedgerViewModel(
     return {
       id: item.id,
       title: `${item.month} ${item.academicYear}`,
-      feeTypeLabel:
-        item.feeType === "tuition+transport"
-          ? "Tuition + Bus Transport"
-          : "Tuition Fee",
+      feeTypeLabel: formatFeeTypeLabel(item.feeType),
       feeAmountFormatted: formatRupees(item.feeAmount),
       status,
       statusLabel,
@@ -97,10 +100,7 @@ export function buildStudentLedgerViewModel(
     .map((item) => ({
       id: item.id,
       title: `${item.month} ${item.academicYear}`,
-      feeTypeLabel:
-        item.feeType === "tuition+transport"
-          ? "Tuition + Bus Transport"
-          : "Tuition Fee",
+      feeTypeLabel: formatFeeTypeLabel(item.feeType),
       feeAmountFormatted: formatRupees(item.feeAmount),
       status: "cancelled",
       statusLabel: "Cancelled",

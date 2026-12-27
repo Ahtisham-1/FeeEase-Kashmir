@@ -179,6 +179,9 @@ export function createSchoolDataController(
   }
 
   function refreshData(): Promise<boolean> {
+    if (paymentInFlight) {
+      return Promise.resolve(false);
+    }
     return runLoad(true);
   }
 
