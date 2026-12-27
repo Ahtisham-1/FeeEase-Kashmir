@@ -287,6 +287,16 @@ export default function PayFeesScreen() {
 
     // Success returned by Razorpay WebView: backend verification is sole authority.
     setActiveOrder(null);
+    if (
+      current.order.gatewayOrderId &&
+      event.razorpayOrderId !== current.order.gatewayOrderId
+    ) {
+      setValidationError(
+        "Payment order mismatch detected. Please refresh your ledger before trying again.",
+      );
+      return;
+    }
+
     submitLockRef.current = true;
     setIsVerifying(true);
     setValidationError(null);

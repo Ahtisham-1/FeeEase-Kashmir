@@ -17,6 +17,12 @@ export function generateIdempotencyKey(): string {
   if (webCrypto && typeof webCrypto.randomUUID === "function") {
     return webCrypto.randomUUID();
   }
+  if (webCrypto && typeof webCrypto.getRandomValues === "function") {
+    const bytes = new Uint8Array(16);
+    webCrypto.getRandomValues(bytes);
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    return `fe-${hex}`;
+  }
   const timestamp = Date.now().toString(36);
   return `fe-${timestamp}-${randomHexSegment(24)}`;
 }

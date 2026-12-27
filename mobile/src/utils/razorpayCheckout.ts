@@ -76,6 +76,7 @@ export function buildRazorpayCheckoutHtml(
     throw new Error("Invalid currency code for checkout.");
   }
 
+  const trimmedEmail = options.prefillEmail?.trim();
   const checkoutConfig = {
     key: keyId,
     amount: options.amountInr * 100,
@@ -84,9 +85,7 @@ export function buildRazorpayCheckoutHtml(
     name: options.name.trim().slice(0, 100) || "FeeEase",
     description: options.description.trim().slice(0, 200) || "School Fee Payment",
     theme: { color: "#10b981" },
-    prefill: options.prefillEmail
-      ? { email: options.prefillEmail.trim().slice(0, 120) }
-      : {},
+    prefill: trimmedEmail ? { email: trimmedEmail.slice(0, 120) } : {},
     modal: {
       confirm_close: true,
     },
@@ -217,9 +216,12 @@ export function parseRazorpayMessage(raw: string): RazorpayCheckoutEvent {
     if (
       !paymentId ||
       paymentId.length > 128 ||
+      /[\x00-\x1f\x7f\s]/.test(paymentId) ||
       !orderId ||
       orderId.length > 128 ||
-      (signature !== undefined && signature.length > 256)
+      /[\x00-\x1f\x7f\s]/.test(orderId) ||
+      (signature !== undefined &&
+        (signature.length > 256 || /[\x00-\x1f\x7f\s]/.test(signature)))
     ) {
       return {
         type: "error",
@@ -271,7 +273,7 @@ export function isUpiIntentUrl(url: string): boolean {
 }
 
 export function isAllowedCheckoutNavigationUrl(url: string): boolean {
-  if (!url || url === "about:blank" || url.startsWith("data:")) {
+  if (!url || url === "about:blank") {
     return true;
   }
   try {

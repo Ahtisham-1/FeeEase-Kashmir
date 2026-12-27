@@ -154,6 +154,15 @@ export function RazorpayCheckoutModal({
           <WebView
             key={`${orderId}-${reloadNonce}`}
             source={{ html: htmlResult.html, baseUrl: "https://checkout.razorpay.com" }}
+            originWhitelist={[
+              "https://*",
+              "about:blank",
+              "upi:*",
+              "tez:*",
+              "phonepe:*",
+              "paytmmp:*",
+              "bhim:*",
+            ]}
             onMessage={handleMessage}
             onShouldStartLoadWithRequest={handleRequest}
             onError={() =>

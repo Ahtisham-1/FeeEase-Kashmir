@@ -89,11 +89,22 @@ test("parseRazorpayMessage safely parses success, failed, dismissed, and rejects
     parseRazorpayMessage(JSON.stringify({ type: "success", razorpay_payment_id: "pay_1" })).type,
     "error",
   );
+  assert.equal(
+    parseRazorpayMessage(
+      JSON.stringify({
+        type: "success",
+        razorpay_payment_id: "pay_1\n2",
+        razorpay_order_id: "order_456",
+      }),
+    ).type,
+    "error",
+  );
 });
 
 test("checkout navigation guards allow HTTPS and UPI intents while blocking unsafe schemes", () => {
   assert.equal(isAllowedCheckoutNavigationUrl("about:blank"), true);
   assert.equal(isAllowedCheckoutNavigationUrl("https://api.razorpay.com/v1/checkout"), true);
+  assert.equal(isAllowedCheckoutNavigationUrl("data:text/html,<script>alert(1)</script>"), false);
   assert.equal(isAllowedCheckoutNavigationUrl("http://insecure.example.com"), false);
   assert.equal(isAllowedCheckoutNavigationUrl("javascript:alert(1)"), false);
   assert.equal(isUpiIntentUrl("upi://pay?pa=school@upi"), true);
