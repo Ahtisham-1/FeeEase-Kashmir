@@ -7,9 +7,11 @@ export default function NotFoundScreen() {
     <>
       <Stack.Screen options={{ title: "Page Not Found" }} />
       <View style={styles.container}>
-        <Text style={styles.title}>This screen doesn't exist.</Text>
+        <Text accessibilityRole="header" style={styles.title}>
+          This screen doesn't exist.
+        </Text>
         <Link href="/" asChild>
-          <Pressable style={styles.link}>
+          <Pressable accessibilityRole="link" style={styles.link}>
             <Text style={styles.linkText}>Return to FeeEase Home</Text>
           </Pressable>
         </Link>
