@@ -1,10 +1,11 @@
 // Shared HTTP client for all backend services.
 // Single source of truth for the API base URL, JSON parsing, timeouts and
 // error extraction (FastAPI returns { detail: "..." } on failures).
-
-export const API_BASE: string =
-  (import.meta.env.VITE_API_URL as string | undefined) ??
-  "http://localhost:8000";
+const envApiUrl = import.meta.env.VITE_API_URL as string | undefined
+if (! envApiUrl && import.meta.env.PROD){
+  throw new Error("VITE_API_URL is not set - refusing to fall back localhost in production")
+}
+export const API_BASE: string = envApiUrl ?? "http://localhost:8000"
 
 const REQUEST_TIMEOUT_MS = 15000;
 const TOKEN_KEY = "fee_ease_auth_token";

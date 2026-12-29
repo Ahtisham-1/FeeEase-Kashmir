@@ -230,6 +230,11 @@ def protect_otp(otp: str, identifier: str) -> str:
     ).hexdigest()
 
 
+def is_production_environment() -> bool:
+    env_name = (os.getenv("ENVIRONMENT") or os.getenv("APP_ENV") or "").strip().lower()
+    return env_name == "production"
+
+
 def normalize_email(email: str) -> str:
     return email.strip().lower()
 

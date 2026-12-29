@@ -6,6 +6,7 @@ from sqlmodel import Session, select
 
 from app.database import engine
 from app.main import app
+from app.models.audit_log import AuditLog
 from app.models.fee import FeeObligation
 from app.models.parent import ParentBlueprint
 from app.models.payment import Payment
@@ -440,6 +441,13 @@ def test_school_owned_lists_lookups_and_writes_stay_within_school():
                 )
             ).all()
             test_student_ids = [student.id for student in test_students]
+            for audit_row in session.exec(
+                select(AuditLog).where(
+                    AuditLog.school_id.in_([school_a_id, school_b_id])
+                )
+            ).all():
+                session.delete(audit_row)
+            session.flush()
             for payment in session.exec(
                 select(Payment).where(Payment.student_id.in_(test_student_ids))
             ).all():
@@ -547,6 +555,12 @@ def test_create_parent_and_student_work_without_client_school_id():
             assert student_data["school_id"] == school_id
     finally:
         with Session(engine) as session:
+            if school_id is not None:
+                for audit_row in session.exec(
+                    select(AuditLog).where(AuditLog.school_id == school_id)
+                ).all():
+                    session.delete(audit_row)
+                session.flush()
             if created_student_id is not None:
                 student = session.get(StudentBlueprint, created_student_id)
                 if student is not None:

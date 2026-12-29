@@ -241,9 +241,11 @@ def delete_student(
 def read_student_fees(student_id: int, session: SessionDep, current_user: CurrentUser):
     get_authorized_student(student_id, session, current_user)
     fees = session.exec(
-        select(FeeObligation).where(
+        select(FeeObligation)
+        .where(
             FeeObligation.student_id == student_id,
             FeeObligation.school_id == current_user.school_id,
         )
+        .order_by(col(FeeObligation.id))
     ).all()
     return fees

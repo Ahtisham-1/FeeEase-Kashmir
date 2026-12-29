@@ -42,6 +42,7 @@ from app.security import (
     CurrentUser,
     get_authorized_student,
     get_current_user,
+    is_production_environment,
     require_admin,
     require_non_empty_text,
     require_student_access,
@@ -61,8 +62,7 @@ def allow_simulated_payments() -> bool:
     raw_flag = os.getenv("ALLOW_SIMULATED_PAYMENTS")
     if raw_flag is not None and raw_flag.strip() != "":
         return raw_flag.strip().lower() in {"1", "true", "yes", "on"}
-    env_name = (os.getenv("ENVIRONMENT") or os.getenv("APP_ENV") or "").strip().lower()
-    return env_name != "production"
+    return not is_production_environment()
 
 
 def _compute_payment_request_hash(fee_id: int, amount: int) -> str:
@@ -664,9 +664,11 @@ def read_student_payments(
 ):
     get_authorized_student(student_id, session, current_user)
     payments = session.exec(
-        select(Payment).where(
+        select(Payment)
+        .where(
             Payment.student_id == student_id,
             Payment.school_id == current_user.school_id,
         )
+        .order_by(col(Payment.id))
     ).all()
     return payments

@@ -23,6 +23,7 @@ from app.models.school import School
 from app.models.webhook_event import WebhookEvent
 from app.routes import auth, fees, parents, payments, students, webhooks
 from app.services.payment_reconciliation import reconcile_stuck_orders
+from app.security import is_production_environment
 
 logger = logging.getLogger(__name__)
 
@@ -53,9 +54,7 @@ async def _reconcile_orders_loop():
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    if (
-        os.getenv("ENVIRONMENT") or os.getenv("APP_ENV") or ""
-    ).strip().lower() != "production":
+    if not is_production_environment():
         create_db_and_tables()
     stale_cutoff = datetime.now(timezone.utc) - timedelta(
         hours=STARTUP_CLEANUP_GRACE_HOURS
@@ -71,8 +70,7 @@ async def lifespan(_app: FastAPI):
             await reconcile_task
 
 
-ENV_NAME = (os.getenv("ENVIRONMENT") or os.getenv("APP_ENV") or "").strip().lower()
-if ENV_NAME == "production" and payments.allow_simulated_payments():
+if is_production_environment() and payments.allow_simulated_payments():
     raise RuntimeError(
         "Simulated payments must be disabled in production "
         "(set ALLOW_SIMULATED_PAYMENTS=false)"
@@ -110,8 +108,7 @@ def _allowed_cors_origins() -> list[str]:
     if configured.strip():
         return [o.strip() for o in configured.split(",") if o.strip()]
     origins = ["https://fee-ease-react-green.vercel.app"]
-    env_name = (os.getenv("ENVIRONMENT") or os.getenv("APP_ENV") or "").strip().lower()
-    if env_name != "production":
+    if not is_production_environment():
         origins.extend(["http://localhost:5173", "http://127.0.0.1:5173"])
     return origins
 
