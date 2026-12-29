@@ -53,7 +53,10 @@ async def _reconcile_orders_loop():
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    create_db_and_tables()
+    if (
+        os.getenv("ENVIRONMENT") or os.getenv("APP_ENV") or ""
+    ).strip().lower() != "production":
+        create_db_and_tables()
     stale_cutoff = datetime.now(timezone.utc) - timedelta(
         hours=STARTUP_CLEANUP_GRACE_HOURS
     )

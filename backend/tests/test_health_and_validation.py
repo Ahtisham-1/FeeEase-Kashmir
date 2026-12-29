@@ -517,6 +517,14 @@ def test_student_payloads_validate_fees_and_normalize_phone():
             assert ok_patch.json()["phone"] == f"+9195{tail}55"
     finally:
         with Session(engine) as session:
+            if school_id is not None:
+                # student.created audit rows reference the admin actor (FK RESTRICT),
+                # so test audit rows must go before the admin user is deleted.
+                for row in session.exec(
+                    select(AuditLog).where(AuditLog.school_id == school_id)
+                ).all():
+                    session.delete(row)
+                session.flush()
             if created_student_id is not None:
                 st = session.get(StudentBlueprint, created_student_id)
                 if st is not None:
