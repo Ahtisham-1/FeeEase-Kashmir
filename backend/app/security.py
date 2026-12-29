@@ -31,6 +31,8 @@ JWT_AUDIENCE = "feeease-client"
 OTP_SECRET = os.getenv("PHONE_OTP_SECRET")
 if not SECRET_KEY:
     raise RuntimeError("SECRET_KEY environment variable is not set")
+if len(SECRET_KEY) < 32:
+    raise RuntimeError("SECRET_KEY must be at least 32 characters")
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
