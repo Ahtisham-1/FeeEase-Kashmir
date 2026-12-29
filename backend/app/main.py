@@ -68,6 +68,14 @@ async def lifespan(_app: FastAPI):
             await reconcile_task
 
 
+ENV_NAME = (os.getenv("ENVIRONMENT") or os.getenv("APP_ENV") or "").strip().lower()
+if ENV_NAME == "production" and payments.allow_simulated_payments():
+    raise RuntimeError(
+        "Simulated payments must be disabled in production "
+        "(set ALLOW_SIMULATED_PAYMENTS=false)"
+    )
+
+
 ENABLE_API_DOCS = os.getenv("ENABLE_API_DOCS", "").strip().lower() in {
     "1",
     "true",
