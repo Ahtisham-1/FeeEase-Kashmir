@@ -4,7 +4,11 @@ from sqlmodel import col, select
 
 from app.database import SessionDep
 from app.models.fee import FeeObligation, FeeResponse
-from app.models.pagination import PaginatedResponse, escape_ilike_literal, paginate_query
+from app.models.pagination import (
+    PaginatedResponse,
+    escape_ilike_literal,
+    paginate_query,
+)
 from app.models.parent import ParentBlueprint
 from app.models.payment import Payment
 from app.models.student import StudentBlueprint, StudentCreate, StudentUpdate

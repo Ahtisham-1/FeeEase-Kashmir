@@ -89,13 +89,14 @@ def _send_twilio(
             "From": settings.twilio_phone_number,
             "To": to_number,
             "Body": (
-                f"Your FeeEase verification code is {otp}. "
-                "It expires in 5 minutes."
+                f"Your FeeEase verification code is {otp}. It expires in 5 minutes."
             ),
         }
     ).encode("utf-8")
     auth = base64.b64encode(
-        f"{settings.twilio_api_key_sid}:{settings.twilio_api_key_secret}".encode("utf-8")
+        f"{settings.twilio_api_key_sid}:{settings.twilio_api_key_secret}".encode(
+            "utf-8"
+        )
     ).decode("ascii")
     request = urllib.request.Request(
         url,
