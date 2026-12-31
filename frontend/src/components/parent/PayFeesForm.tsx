@@ -91,23 +91,32 @@ export function PayFeesForm({
   const isFormDisabled = !student || netPendingBalance <= 0;
 
   return (
-    <div className="card pay-fees-card" role="region" aria-label="Fee Payment Form">
-      <div className="card-title text-center">
-        <WalletIcon className="title-icon" />
+    <div
+      className="relative flex min-h-[230px] w-full animate-card-enter flex-col justify-start rounded-[20px] border border-card-border bg-card-bg p-7 shadow-card transition-all duration-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[#cbd5e1] hover:shadow-card-hover max-[960px]:min-h-0 max-[600px]:rounded-[14px] max-[600px]:px-4 max-[600px]:py-5"
+      role="region"
+      aria-label="Fee Payment Form"
+    >
+      <div className="mb-5 flex flex-wrap items-center justify-center gap-2 text-center text-[0.82rem] font-extrabold uppercase tracking-[0.05em] text-emerald-dark max-[480px]:mb-4 max-[480px]:text-[0.78rem]">
+        <WalletIcon className="size-[18px] shrink-0 text-emerald-primary" />
         <span>SUBMIT FEE PAYMENT</span>
       </div>
 
-      <form onSubmit={handleInitiatePayment} className="pay-form-vertical">
-        <div className="input-group">
-          <label htmlFor="payment-amount-input" className="box-label">
+      <form onSubmit={handleInitiatePayment}>
+        <div className="flex w-full flex-col gap-[0.4rem]">
+          <label
+            htmlFor="payment-amount-input"
+            className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary"
+          >
             ENTER PAYMENT AMOUNT (₹)
           </label>
-          <div className="currency-input-wrapper">
-            <span className="currency-symbol">₹</span>
+          <div className="relative flex w-full items-center">
+            <span className="pointer-events-none absolute left-4 text-[1rem] font-extrabold text-emerald-dark">
+              ₹
+            </span>
             <input
               id="payment-amount-input"
               type="number"
-              className="number-input"
+              className="min-h-[44px] w-full rounded-[14px] border border-input-border bg-input-bg py-3 pl-[2.2rem] pr-4 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
               placeholder={isFormDisabled ? "0" : "Enter amount to pay"}
               value={paymentAmountInput}
               onChange={(e) => {
@@ -123,26 +132,33 @@ export function PayFeesForm({
 
         {/* Real-time Payment Impact Preview (Parent Satisfaction) */}
         {!isFormDisabled && numericAmount > 0 && numericAmount <= netPendingBalance && (
-          <div className="payment-impact-preview">
-            <span className="impact-label">Remaining Dues After Payment:</span>
-            <strong className={`impact-value ${remainingAfterPayment === 0 ? "text-emerald" : "text-amber"}`}>
+          <div className="mb-1 mt-2 flex items-center justify-between rounded-[8px] border border-success-border bg-emerald-light px-[0.85rem] py-[0.65rem] text-[0.8rem]">
+            <span className="font-semibold text-text-secondary">Remaining Dues After Payment:</span>
+            <strong
+              className={`text-[0.88rem] font-extrabold tabular-nums ${
+                remainingAfterPayment === 0 ? "text-emerald-dark" : "text-amber-primary"
+              }`}
+            >
               ₹{remainingAfterPayment.toLocaleString("en-IN")} {remainingAfterPayment === 0 ? "(Fully Cleared)" : ""}
             </strong>
           </div>
         )}
 
         {validationErrorMessage && (
-          <div className="error-banner" role="alert">
+          <div
+            className="rounded-[8px] border border-danger-border bg-danger-bg px-4 py-[0.65rem] text-[0.82rem] font-semibold text-danger-text"
+            role="alert"
+          >
             {validationErrorMessage}
           </div>
         )}
 
         <button
           type="submit"
-          className="pay-btn full-width-btn"
+          className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-[14px] border-0 bg-emerald-gradient px-[1.35rem] py-3 font-sans text-[0.9rem] font-extrabold text-white shadow-emerald-glow transition-all duration-[160ms] ease-in-out hover:-translate-y-px hover:shadow-emerald-glow-hover hover:brightness-105 active:translate-y-px active:brightness-[0.96] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:bg-none disabled:text-[#64748b] disabled:opacity-45 disabled:shadow-none"
           disabled={isFormDisabled || !paymentAmountInput}
         >
-          <WalletIcon className="btn-icon" />
+          <WalletIcon className="size-[18px] shrink-0" />
           <span>
             {netPendingBalance <= 0
               ? "All Fees Cleared"
@@ -154,77 +170,88 @@ export function PayFeesForm({
       {/* Confirmation Modal */}
       {isConfirmationModalOpen && (
         <div
-          className="modal-overlay"
+          className="fixed inset-0 z-[1000] flex animate-overlay-fade-in items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[8px]"
           onClick={handleCancelPayment}
           role="dialog"
           aria-modal="true"
           aria-labelledby="modal-confirm-title"
         >
           <div
-            className="modal-card confirmation-card"
+            className="thin-scrollbar max-h-[90vh] w-full max-w-[480px] animate-modal-pop-in overflow-y-auto rounded-[20px] border border-input-border bg-white p-[1.85rem] shadow-modal max-[480px]:rounded-[14px] max-[480px]:px-4 max-[480px]:py-5"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="modal-header">
-              <h3 id="modal-confirm-title" className="modal-title">
+            <div className="mb-[1.15rem]">
+              <h3
+                id="modal-confirm-title"
+                className="text-[1.1rem] font-extrabold tracking-[-0.02em] text-text-primary"
+              >
                 CONFIRM FEE PAYMENT
               </h3>
             </div>
 
-            <div className="confirmation-body">
-              <p className="confirmation-subtext">
+            <div>
+              <p className="mb-3 text-[0.85rem] text-text-secondary">
                 You are authorizing an online school fee payment for:
               </p>
 
-              <div className="confirmation-amount-box">
-                <span className="confirmation-label">STUDENT BENEFICIARY:</span>
-                <strong className="confirmation-student">
+              <div className="my-4 flex flex-col gap-[0.3rem] rounded-[14px] border border-success-border bg-emerald-light p-[1.15rem]">
+                <span className="text-[0.7rem] font-extrabold uppercase tracking-[0.05em] text-emerald-dark">
+                  STUDENT BENEFICIARY:
+                </span>
+                <strong className="text-[1rem] text-text-primary">
                   {student?.name} (Class {student?.gradeName})
                 </strong>
-                <span className="confirmation-amount">
+                <span className="text-[clamp(1.3rem,4vw,1.7rem)] font-black tracking-[-0.03em] text-emerald-dark tabular-nums">
                   ₹{Number(paymentAmountInput).toLocaleString("en-IN")}
                 </span>
-                <span className="timestamp" style={{ color: "var(--emerald-dark)", fontWeight: 700 }}>
+                <span className="text-[0.76rem] font-bold text-emerald-dark">
                   {remainingAfterPayment === 0 ? "✅ This will clear all pending monthly obligations!" : `Remaining Debt After Payment: ₹${remainingAfterPayment.toLocaleString("en-IN")}`}
                 </span>
               </div>
 
               {submissionErrorMessage && (
-                <div className="error-banner" role="alert">
+                <div
+                  className="rounded-[8px] border border-danger-border bg-danger-bg px-4 py-[0.65rem] text-[0.82rem] font-semibold text-danger-text"
+                  role="alert"
+                >
                   {submissionErrorMessage}
                 </div>
               )}
 
-              <p className="security-notice">
-                <ShieldIcon className="security-icon" />
+              <p className="flex items-center gap-[0.4rem] text-[0.76rem] text-text-secondary">
+                <ShieldIcon className="size-4 shrink-0 text-emerald-dark" />
                 <span>Encrypted Banking Gateway • Instant Ledger Settlement</span>
               </p>
             </div>
 
-            <div className="modal-actions">
+            <div className="mt-5 flex gap-3 max-[440px]:flex-col-reverse">
               <button
                 type="button"
-                className="role-btn cancel-btn"
+                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-[0.45rem] whitespace-nowrap rounded-full border-0 bg-[#f1f5f9] px-[1.15rem] py-2 font-sans text-[0.82rem] font-bold text-text-primary shadow-none transition-all duration-[160ms] ease-in-out hover:bg-[#e2e8f0] disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#64748b] disabled:opacity-45 max-[440px]:w-full"
                 onClick={handleCancelPayment}
                 disabled={isProcessingPayment}
               >
-                <XIcon className="btn-icon" />
+                <XIcon className="size-[18px] shrink-0" />
                 <span>Cancel</span>
               </button>
 
               <button
                 type="button"
-                className="pay-btn confirm-proceed-btn"
+                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[14px] border-0 bg-emerald-gradient px-[1.35rem] py-3 font-sans text-[0.9rem] font-extrabold text-white shadow-emerald-glow transition-all duration-[160ms] ease-in-out hover:-translate-y-px hover:shadow-emerald-glow-hover hover:brightness-105 active:translate-y-px active:brightness-[0.96] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:bg-none disabled:text-[#64748b] disabled:opacity-45 disabled:shadow-none max-[440px]:w-full"
                 onClick={handleConfirmAndProceedPayment}
                 disabled={isProcessingPayment}
               >
                 {isProcessingPayment ? (
                   <>
-                    <span className="btn-spinner" aria-hidden="true" />
+                    <span
+                      className="size-[15px] shrink-0 animate-btn-spin rounded-full border-2 border-white/35 border-t-white"
+                      aria-hidden="true"
+                    />
                     <span>Processing…</span>
                   </>
                 ) : (
                   <>
-                    <CheckIcon className="btn-icon" />
+                    <CheckIcon className="size-[18px] shrink-0" />
                     <span>Proceed & Pay</span>
                   </>
                 )}

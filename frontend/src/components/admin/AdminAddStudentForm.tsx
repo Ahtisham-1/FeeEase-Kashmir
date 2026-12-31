@@ -78,21 +78,28 @@ export function AdminAddStudentForm({
   }
 
   return (
-    <div className="card add-student-card" role="region" aria-label="Student Enrollment Form">
-      <div className="card-title text-center">
-        <PlusIcon className="title-icon" />
+    <div
+      className="relative w-full animate-card-enter rounded-[20px] border border-card-border bg-card-bg p-7 shadow-card transition-all duration-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[#cbd5e1] hover:shadow-card-hover max-[600px]:rounded-[14px] max-[600px]:px-4 max-[600px]:py-5"
+      role="region"
+      aria-label="Student Enrollment Form"
+    >
+      <div className="mb-5 flex flex-wrap items-center justify-center gap-2 text-center text-[0.82rem] font-extrabold uppercase tracking-[0.05em] text-emerald-dark max-[480px]:mb-4 max-[480px]:text-[0.78rem]">
+        <PlusIcon className="size-[18px] shrink-0 text-emerald-primary" />
         <span>ENROLL NEW STUDENT & GUARDIAN</span>
       </div>
 
-      <form onSubmit={handleEnrollmentSubmit} className="enrollment-form-grid">
+      <form onSubmit={handleEnrollmentSubmit} className="flex flex-col gap-[0.4rem]">
         {/* Top Field: Select Class */}
-        <div className="input-group full-width mb-3">
-          <label htmlFor="enroll-class-select" className="box-label">
+        <div className="mb-3 flex w-full flex-col gap-[0.4rem]">
+          <label
+            htmlFor="enroll-class-select"
+            className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary"
+          >
             SELECT CLASSROOM
           </label>
           <select
             id="enroll-class-select"
-            className="class-selector custom-select"
+            className="select-chevron min-h-[44px] w-full cursor-pointer appearance-none rounded-[14px] border border-input-border bg-input-bg py-3 pl-4 pr-10 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
             value={selectedGrade}
             onChange={handleClassroomSelectChange}
             aria-label="Select Enrollment Classroom"
@@ -106,15 +113,18 @@ export function AdminAddStudentForm({
         </div>
 
         {/* Row 1: Student Name & Parent Name */}
-        <div className="form-two-col">
-          <div className="input-group">
-            <label htmlFor="student-name-input" className="box-label">
+        <div className="grid grid-cols-2 gap-[0.85rem] max-[768px]:grid-cols-1">
+          <div className="flex w-full flex-col gap-[0.4rem]">
+            <label
+              htmlFor="student-name-input"
+              className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary"
+            >
               STUDENT NAME *
             </label>
             <input
               id="student-name-input"
               type="text"
-              className="text-input"
+              className="min-h-[44px] w-full rounded-[14px] border border-input-border bg-input-bg px-4 py-3 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
               placeholder="e.g. Zaid Farooq"
               value={studentFullName}
               onChange={(e) => {
@@ -124,14 +134,17 @@ export function AdminAddStudentForm({
             />
           </div>
 
-          <div className="input-group">
-            <label htmlFor="parent-name-input" className="box-label">
+          <div className="flex w-full flex-col gap-[0.4rem]">
+            <label
+              htmlFor="parent-name-input"
+              className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary"
+            >
               PARENT NAME *
             </label>
             <input
               id="parent-name-input"
               type="text"
-              className="text-input"
+              className="min-h-[44px] w-full rounded-[14px] border border-input-border bg-input-bg px-4 py-3 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
               placeholder="e.g. Farooq Ahmad"
               value={parentFullName}
               onChange={(e) => {
@@ -143,15 +156,18 @@ export function AdminAddStudentForm({
         </div>
 
         {/* Row 2: Phone Number & Transport Toggle */}
-        <div className="form-two-col align-center mt-3">
-          <div className="input-group">
-            <label htmlFor="phone-input" className="box-label">
+        <div className="mt-[0.65rem] grid grid-cols-2 items-center gap-[0.85rem] max-[768px]:grid-cols-1">
+          <div className="flex w-full flex-col gap-[0.4rem]">
+            <label
+              htmlFor="phone-input"
+              className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary"
+            >
               PHONE NUMBER *
             </label>
             <input
               id="phone-input"
               type="tel"
-              className="text-input"
+              className="min-h-[44px] w-full rounded-[14px] border border-input-border bg-input-bg px-4 py-3 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
               placeholder="e.g. 9876543210"
               value={phoneNumber}
               onChange={(e) => {
@@ -161,15 +177,15 @@ export function AdminAddStudentForm({
             />
           </div>
 
-          <div className="input-group checkbox-cell">
-            <label className="checkbox-container">
+          <div className="mt-4 flex w-full flex-col gap-[0.4rem] max-[768px]:mt-1">
+            <label className="inline-flex cursor-pointer items-center gap-[0.55rem] text-[0.85rem] font-semibold text-text-primary">
               <input
                 type="checkbox"
                 checked={hasBusTransport}
                 onChange={(e) => setHasBusTransport(e.target.checked)}
               />
-              <span className="student-name-label">
-                <BusIcon className="item-icon-inline" />
+              <span className="inline-flex cursor-pointer items-center gap-[0.35rem] text-[0.85rem] font-semibold">
+                <BusIcon className="size-[15px] shrink-0 text-emerald-dark" />
                 <span>Add Bus Service</span>
               </span>
             </label>
@@ -178,40 +194,50 @@ export function AdminAddStudentForm({
 
         {/* Conditional Transport Fee Input based on distance */}
         {hasBusTransport && (
-          <div className="input-group mt-3" style={{ background: "var(--input-bg)", padding: "0.75rem 1rem", borderRadius: "var(--radius-md)", border: "1px solid var(--input-border)" }}>
-            <label htmlFor="enroll-transport-fee" className="box-label">
+          <div className="mt-[0.65rem] flex w-full flex-col gap-[0.4rem] rounded-[14px] border border-input-border bg-input-bg px-4 py-3">
+            <label
+              htmlFor="enroll-transport-fee"
+              className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary"
+            >
               CUSTOM MONTHLY TRANSPORT FEE (₹) — ROUTE / DISTANCE PRICING
             </label>
-            <div className="currency-input-wrapper">
-              <span className="currency-symbol">₹</span>
+            <div className="relative flex w-full items-center">
+              <span className="pointer-events-none absolute left-4 text-[1rem] font-extrabold text-emerald-dark">
+                ₹
+              </span>
               <input
                 id="enroll-transport-fee"
                 type="number"
-                className="number-input"
+                className="min-h-[44px] w-full rounded-[14px] border border-input-border bg-input-bg py-3 pl-[2.2rem] pr-4 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
                 placeholder="e.g. 500, 1000, 1500"
                 value={transportFeeInput}
                 onChange={(e) => setTransportFeeInput(e.target.value)}
                 min="0"
               />
             </div>
-            <span className="timestamp" style={{ color: "var(--emerald-dark)" }}>
+            <span className="text-[0.76rem] text-emerald-dark">
               💡 Set custom fare according to student distance (e.g. 2km = ₹500, 10km = ₹1,000).
             </span>
           </div>
         )}
 
         {/* Row 3: Base Monthly Fee & Submit Button */}
-        <div className="form-two-col align-center mt-3">
-          <div className="input-group">
-            <label htmlFor="tuition-fee-input" className="box-label">
+        <div className="mt-[0.65rem] grid grid-cols-2 items-center gap-[0.85rem] max-[768px]:grid-cols-1">
+          <div className="flex w-full flex-col gap-[0.4rem]">
+            <label
+              htmlFor="tuition-fee-input"
+              className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary"
+            >
               BASE MONTHLY TUITION (₹)
             </label>
-            <div className="currency-input-wrapper">
-              <span className="currency-symbol">₹</span>
+            <div className="relative flex w-full items-center">
+              <span className="pointer-events-none absolute left-4 text-[1rem] font-extrabold text-emerald-dark">
+                ₹
+              </span>
               <input
                 id="tuition-fee-input"
                 type="number"
-                className="number-input"
+                className="min-h-[44px] w-full rounded-[14px] border border-input-border bg-input-bg py-3 pl-[2.2rem] pr-4 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
                 placeholder="Enter fee amount"
                 value={baseMonthlyTuition}
                 onChange={(e) => {
@@ -223,16 +249,22 @@ export function AdminAddStudentForm({
             </div>
           </div>
 
-          <div className="input-group submit-cell">
-            <button type="submit" className="pay-btn full-width-btn">
-              <PlusIcon className="btn-icon" />
+          <div className="mt-4 flex w-full flex-col gap-[0.4rem] max-[768px]:mt-1">
+            <button
+              type="submit"
+              className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-[14px] border-0 bg-emerald-gradient px-[1.35rem] py-3 font-sans text-[0.9rem] font-extrabold text-white shadow-emerald-glow transition-all duration-[160ms] ease-in-out hover:-translate-y-px hover:shadow-emerald-glow-hover hover:brightness-105 active:translate-y-px active:brightness-[0.96] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:bg-none disabled:text-[#64748b] disabled:opacity-45 disabled:shadow-none"
+            >
+              <PlusIcon className="size-[18px] shrink-0" />
               <span>Complete Enrollment</span>
             </button>
           </div>
         </div>
 
         {validationError && (
-          <div className="error-banner mt-3" role="alert">
+          <div
+            className="mt-[0.65rem] rounded-[8px] border border-danger-border bg-danger-bg px-4 py-[0.65rem] text-[0.82rem] font-semibold text-danger-text"
+            role="alert"
+          >
             {validationError}
           </div>
         )}

@@ -553,22 +553,34 @@ export function App() {
   }
 
   return (
-    <div className="app-container">
+    <div className="flex min-h-screen flex-col">
       {/* 1. Global Navigation Header (Role is locked, no longer toggleable!) */}
       <Header role={activeUserRole} onLogout={logout} />
 
-      <main className="main-content">
+      <main className="mx-auto w-full max-w-[1240px] px-6 pb-16 pt-8 max-[768px]:px-4 max-[768px]:pb-12 max-[768px]:pt-5 max-[480px]:px-3 max-[480px]:pb-10 max-[480px]:pt-4">
         {dataLoadError && (
-          <div className="error-banner load-error-banner" role="alert">
+          <div
+            className="mb-6 rounded-[8px] border border-danger-border bg-danger-bg px-4 py-[0.65rem] text-[0.82rem] font-semibold leading-[1.5] text-danger-text"
+            role="alert"
+          >
             <strong>Could not load school records:</strong> {dataLoadError} —
             check the backend connection and refresh the page.
           </div>
         )}
 
         {isLoadingSchoolData ? (
-          <div className="app-loading" role="status" aria-live="polite">
-            <span className="spinner-lg" aria-hidden="true" />
-            <p className="empty-message">Loading school records…</p>
+          <div
+            className="flex flex-col items-center justify-center gap-[0.9rem] px-4 py-[4.5rem] text-text-secondary"
+            role="status"
+            aria-live="polite"
+          >
+            <span
+              className="size-[34px] animate-btn-spin rounded-full border-[3px] border-card-border border-t-emerald-primary"
+              aria-hidden="true"
+            />
+            <p className="mb-[0.2rem] text-[0.92rem] text-text-primary">
+              Loading school records…
+            </p>
           </div>
         ) : (
           <>
@@ -576,22 +588,57 @@ export function App() {
             {/* PARENT PORTAL VIEW                                                  */}
             {/* =================================================================== */}
             {activeUserRole === "parent" && (
-              <div className="parent-portal">
-                <nav className="parent-nav-bar" aria-label="Parent Portal Navigation">
-                  <button type="button" className={`parent-tab-btn ${activeParentTab === "home" ? "active" : ""}`} onClick={() => setActiveParentTab("home")}>
-                    <SchoolIcon className="nav-btn-icon" />
+              <div>
+                <nav
+                  className="mb-6 flex flex-wrap items-center justify-center gap-2 rounded-[14px] border border-card-border bg-white p-[0.45rem] shadow-card max-[700px]:grid max-[700px]:grid-cols-2 max-[420px]:grid-cols-1"
+                  aria-label="Parent Portal Navigation"
+                >
+                  <button
+                    type="button"
+                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-[0.45rem] whitespace-nowrap rounded-[8px] border-0 px-[1.15rem] py-[0.65rem] font-sans text-[0.82rem] transition-all duration-[160ms] ease-in-out ${
+                      activeParentTab === "home"
+                        ? "bg-emerald-gradient font-extrabold text-white shadow-emerald-glow"
+                        : "bg-transparent font-bold text-text-secondary hover:bg-emerald-light hover:text-emerald-dark"
+                    }`}
+                    onClick={() => setActiveParentTab("home")}
+                  >
+                    <SchoolIcon className="size-4 shrink-0" />
                     <span>Home</span>
                   </button>
-                  <button type="button" className={`parent-tab-btn ${activeParentTab === "connect" ? "active" : ""}`} onClick={() => setActiveParentTab("connect")}>
-                    <UsersIcon className="nav-btn-icon" />
+                  <button
+                    type="button"
+                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-[0.45rem] whitespace-nowrap rounded-[8px] border-0 px-[1.15rem] py-[0.65rem] font-sans text-[0.82rem] transition-all duration-[160ms] ease-in-out ${
+                      activeParentTab === "connect"
+                        ? "bg-emerald-gradient font-extrabold text-white shadow-emerald-glow"
+                        : "bg-transparent font-bold text-text-secondary hover:bg-emerald-light hover:text-emerald-dark"
+                    }`}
+                    onClick={() => setActiveParentTab("connect")}
+                  >
+                    <UsersIcon className="size-4 shrink-0" />
                     <span>Connect School</span>
                   </button>
-                  <button type="button" className={`parent-tab-btn ${activeParentTab === "payment" ? "active" : ""}`} onClick={() => setActiveParentTab("payment")}>
-                    <WalletIcon className="nav-btn-icon" />
+                  <button
+                    type="button"
+                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-[0.45rem] whitespace-nowrap rounded-[8px] border-0 px-[1.15rem] py-[0.65rem] font-sans text-[0.82rem] transition-all duration-[160ms] ease-in-out ${
+                      activeParentTab === "payment"
+                        ? "bg-emerald-gradient font-extrabold text-white shadow-emerald-glow"
+                        : "bg-transparent font-bold text-text-secondary hover:bg-emerald-light hover:text-emerald-dark"
+                    }`}
+                    onClick={() => setActiveParentTab("payment")}
+                  >
+                    <WalletIcon className="size-4 shrink-0" />
                     <span>Submit Payment</span>
                   </button>
-                  <button type="button" className={`parent-tab-btn ${activeParentTab === "history" ? "active" : ""}`} onClick={() => setActiveParentTab("history")}>
-                    <ReceiptIcon className="nav-btn-icon" />
+                  <button
+                    type="button"
+                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-[0.45rem] whitespace-nowrap rounded-[8px] border-0 px-[1.15rem] py-[0.65rem] font-sans text-[0.82rem] transition-all duration-[160ms] ease-in-out ${
+                      activeParentTab === "history"
+                        ? "bg-emerald-gradient font-extrabold text-white shadow-emerald-glow"
+                        : "bg-transparent font-bold text-text-secondary hover:bg-emerald-light hover:text-emerald-dark"
+                    }`}
+                    onClick={() => setActiveParentTab("history")}
+                  >
+                    <ReceiptIcon className="size-4 shrink-0" />
                     <span>Payment History</span>
                   </button>
                 </nav>
@@ -599,7 +646,7 @@ export function App() {
                 {activeParentTab === "connect" && <ConnectToSchool />}
 
                 {activeParentTab === "home" && (
-                  <div className="parent-home-grid">
+                  <div className="grid grid-cols-[minmax(260px,0.8fr)_minmax(0,1.2fr)] items-start gap-6 max-[960px]:grid-cols-1 max-[960px]:gap-5">
                     <ParentStudentSelector
                       students={studentsDatabase}
                       selectedStudentId={selectedStudentProfileId}
@@ -624,52 +671,68 @@ export function App() {
             {/* ADMIN PORTAL VIEW WITH SUB-NAVIGATION BAR                           */}
             {/* =================================================================== */}
             {activeUserRole === "admin" && (
-              <div className="portal-layout admin-portal">
+              <div>
                 {/* Admin Sub-Navigation Control Bar */}
                 <nav
-                  className="admin-nav-bar"
+                  className="mb-7 flex flex-wrap items-center justify-center gap-2 rounded-[14px] border border-card-border bg-white p-[0.45rem] shadow-card max-[768px]:mb-5 max-[768px]:grid max-[768px]:grid-cols-2 max-[768px]:gap-[0.4rem] max-[768px]:p-[0.4rem] max-[480px]:grid-cols-1"
                   aria-label="Admin Sub Navigation"
                 >
                   <button
                     type="button"
-                    className={`admin-tab-btn ${activeAdminTab === "overview" ? "active" : ""}`}
+                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-[0.45rem] whitespace-nowrap rounded-[8px] border-0 px-[1.15rem] py-[0.6rem] font-sans text-[0.82rem] transition-all duration-[160ms] ease-in-out ${
+                      activeAdminTab === "overview"
+                        ? "bg-emerald-gradient font-extrabold text-white shadow-emerald-glow"
+                        : "bg-transparent font-bold text-text-secondary hover:bg-emerald-light hover:text-emerald-dark"
+                    }`}
                     onClick={() => setActiveAdminTab("overview")}
                   >
-                    <TrendingUpIcon className="nav-btn-icon" />
+                    <TrendingUpIcon className="size-4 shrink-0" />
                     <span>Overview & Audit</span>
                   </button>
 
                   <button
                     type="button"
-                    className={`admin-tab-btn ${activeAdminTab === "students" ? "active" : ""}`}
+                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-[0.45rem] whitespace-nowrap rounded-[8px] border-0 px-[1.15rem] py-[0.6rem] font-sans text-[0.82rem] transition-all duration-[160ms] ease-in-out ${
+                      activeAdminTab === "students"
+                        ? "bg-emerald-gradient font-extrabold text-white shadow-emerald-glow"
+                        : "bg-transparent font-bold text-text-secondary hover:bg-emerald-light hover:text-emerald-dark"
+                    }`}
                     onClick={() => setActiveAdminTab("students")}
                   >
-                    <UsersIcon className="nav-btn-icon" />
+                    <UsersIcon className="size-4 shrink-0" />
                     <span>Class Roster & Enrollment</span>
                   </button>
 
                   <button
                     type="button"
-                    className={`admin-tab-btn ${activeAdminTab === "fees" ? "active" : ""}`}
+                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-[0.45rem] whitespace-nowrap rounded-[8px] border-0 px-[1.15rem] py-[0.6rem] font-sans text-[0.82rem] transition-all duration-[160ms] ease-in-out ${
+                      activeAdminTab === "fees"
+                        ? "bg-emerald-gradient font-extrabold text-white shadow-emerald-glow"
+                        : "bg-transparent font-bold text-text-secondary hover:bg-emerald-light hover:text-emerald-dark"
+                    }`}
                     onClick={() => setActiveAdminTab("fees")}
                   >
-                    <CalendarIcon className="nav-btn-icon" />
+                    <CalendarIcon className="size-4 shrink-0" />
                     <span>Generate Class Fees</span>
                   </button>
 
                   <button
                     type="button"
-                    className={`admin-tab-btn ${activeAdminTab === "promotion" ? "active" : ""}`}
+                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-[0.45rem] whitespace-nowrap rounded-[8px] border-0 px-[1.15rem] py-[0.6rem] font-sans text-[0.82rem] transition-all duration-[160ms] ease-in-out ${
+                      activeAdminTab === "promotion"
+                        ? "bg-emerald-gradient font-extrabold text-white shadow-emerald-glow"
+                        : "bg-transparent font-bold text-text-secondary hover:bg-emerald-light hover:text-emerald-dark"
+                    }`}
                     onClick={() => setActiveAdminTab("promotion")}
                   >
-                    <ArrowRightIcon className="nav-btn-icon" />
+                    <ArrowRightIcon className="size-4 shrink-0" />
                     <span>Class Promotion</span>
                   </button>
                 </nav>
 
                 {/* TAB 1: Collections Overview + Audit History (SIDE BY SIDE) */}
                 {activeAdminTab === "overview" && (
-                  <div className="admin-overview-grid">
+                  <div className="grid grid-cols-2 items-stretch gap-6 max-[960px]:grid-cols-1 max-[960px]:gap-5">
                     <AdminCollectionsSummary payments={paymentsDatabase} />
                     <AdminPaymentHistory
                       payments={paymentsDatabase}
@@ -680,7 +743,7 @@ export function App() {
 
                 {/* TAB 2: Class Roster & Enrollment (SIDE BY SIDE 50/50 GRID) */}
                 {activeAdminTab === "students" && (
-                  <div className="admin-overview-grid">
+                  <div className="grid grid-cols-2 items-stretch gap-6 max-[960px]:grid-cols-1 max-[960px]:gap-5">
                     {/* Left Column: Enrollment Form */}
                     <AdminAddStudentForm
                       classGrade={gradeArray}

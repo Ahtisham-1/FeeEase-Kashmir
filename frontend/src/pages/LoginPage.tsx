@@ -115,35 +115,35 @@ export function LoginPage({ onLogin, sessionMessage }: LoginPageProps) {
   };
 
   return (
-    <div className="app-container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}>
-      <div className="card" style={{ maxWidth: '400px', width: '100%', padding: '2rem' }}>
-        <h2 style={{ textAlign: 'center', marginBottom: '1.5rem', fontSize: '1.5rem', fontWeight: 'bold', color: 'var(--text-primary)' }}>
+    <div className="flex min-h-screen items-center justify-center">
+      <div className="relative w-full max-w-[400px] animate-card-enter rounded-[20px] border border-card-border bg-card-bg p-8 shadow-card transition-all duration-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[#cbd5e1] hover:shadow-card-hover max-[600px]:rounded-[14px]">
+        <h2 className="mb-6 text-center text-[1.5rem] font-bold text-text-primary">
           {!isRegistering ? "FeeEase Login" : (!isVerifyingOtp ? "Create Account" : "Verify Your Email")}
         </h2>
         
         {/* Status banners for errors and successes */}
         {(errorMsg || (!successMsg && sessionMessage)) && (
-          <div className="status-banner warning">
+          <div className="my-3 flex items-center justify-between gap-2 rounded-[8px] border border-warning-border bg-warning-bg px-[0.85rem] py-[0.55rem] text-[0.82rem] font-semibold text-warning-text">
             {errorMsg || sessionMessage}
           </div>
         )}
         
         {successMsg && (
-          <div className="status-banner success">
+          <div className="my-3 flex items-center gap-2 rounded-[8px] border border-success-border bg-success-bg px-[0.85rem] py-[0.55rem] text-[0.82rem] font-semibold text-success-text">
             {successMsg}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           
           {/* Email input (locked when verifying OTP) */}
-          <div className="input-group">
-            <label className="input-label">Email Address</label>
+          <div className="flex w-full flex-col gap-[0.4rem]">
+            <label className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary">Email Address</label>
             <input
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="text-input"
+              className="min-h-[44px] w-full rounded-[14px] border border-input-border bg-input-bg px-4 py-3 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
               required
               disabled={isVerifyingOtp}
             />
@@ -151,18 +151,18 @@ export function LoginPage({ onLogin, sessionMessage }: LoginPageProps) {
           
           {/* Password input (hidden when verifying OTP) */}
           {!isVerifyingOtp && (
-            <div className="input-group">
-              <label className="input-label">Password</label>
+            <div className="flex w-full flex-col gap-[0.4rem]">
+              <label className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary">Password</label>
               <input
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="text-input"
+                className="min-h-[44px] w-full rounded-[14px] border border-input-border bg-input-bg px-4 py-3 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
                 minLength={isRegistering ? 8 : undefined}
                 required
               />
               {isRegistering && (
-                <small style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginTop: '0.25rem' }}>
+                <small className="mt-1 text-[0.8rem] text-text-secondary">
                   Use at least 8 characters with letters and numbers.
                 </small>
               )}
@@ -171,16 +171,15 @@ export function LoginPage({ onLogin, sessionMessage }: LoginPageProps) {
 
           {/* 6-Digit OTP Code Input */}
           {isRegistering && isVerifyingOtp && (
-            <div className="input-group">
-              <label className="input-label">6-Digit Verification Code</label>
+            <div className="flex w-full flex-col gap-[0.4rem]">
+              <label className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary">6-Digit Verification Code</label>
               <input
                 type="text"
                 maxLength={6}
                 value={otpCode}
                 onChange={(e) => setOtpCode(e.target.value)}
                 placeholder="e.g. 123456"
-                className="text-input"
-                style={{ textAlign: 'center', fontSize: '1.25rem', letterSpacing: '4px' }}
+                className="min-h-[44px] w-full rounded-[14px] border border-input-border bg-input-bg px-4 py-3 text-center font-sans text-[1.25rem] font-semibold tracking-[4px] text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
                 required
                 autoFocus
               />
@@ -188,7 +187,11 @@ export function LoginPage({ onLogin, sessionMessage }: LoginPageProps) {
           )}
 
           {/* Action Button */}
-          <button type="submit" disabled={isLoading} style={{ marginTop: '1rem' }}>
+          <button
+            type="submit"
+            disabled={isLoading}
+            className="mt-4 inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[14px] border-0 bg-emerald-gradient px-[1.35rem] py-3 font-sans text-[0.9rem] font-extrabold text-white shadow-emerald-glow transition-all duration-[160ms] ease-in-out hover:-translate-y-px hover:shadow-emerald-glow-hover hover:brightness-105 active:translate-y-px active:brightness-[0.96] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:bg-none disabled:text-[#64748b] disabled:opacity-45 disabled:shadow-none"
+          >
             {isLoading ? "Please wait..." : (
               !isRegistering ? "Login" :
               !isVerifyingOtp ? "Register & Send Verification Code" : "Verify & Enter FeeEase"
@@ -197,28 +200,28 @@ export function LoginPage({ onLogin, sessionMessage }: LoginPageProps) {
 
           {/* Resend and Back controls during OTP verification */}
           {isRegistering && isVerifyingOtp && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', marginTop: '0.5rem' }}>
-              <p className="otp-cooldown-message" role="status" aria-live="polite">
+            <div className="mt-2 flex flex-col gap-[0.65rem]">
+              <p className="m-0 text-center text-[0.85rem] text-text-secondary" role="status" aria-live="polite">
                 {cooldownSeconds > 0
                   ? `You can request another OTP after ${cooldownSeconds} seconds.`
                   : "You can request another OTP now."}
               </p>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <button 
-                type="button" 
-                className="mini-btn" 
-                onClick={handleResendOtp}
-                disabled={isLoading || cooldownSeconds > 0}
-              >
-                {cooldownSeconds > 0 ? `Resend in ${cooldownSeconds}s` : "Resend Code"}
-              </button>
-              <button 
-                type="button" 
-                className="mini-btn" 
-                onClick={() => { setIsVerifyingOtp(false); setOtpCode(""); }}
-              >
-                Edit Email
-              </button>
+              <div className="flex justify-between">
+                <button
+                  type="button"
+                  className="inline-flex min-h-[34px] cursor-pointer items-center justify-center gap-2 rounded-[14px] border border-input-border bg-[#f1f5f9] px-[0.95rem] py-[0.45rem] font-sans text-[0.78rem] font-extrabold text-text-primary shadow-none transition-all duration-[160ms] ease-in-out hover:bg-[#e2e8f0] disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#64748b] disabled:opacity-45"
+                  onClick={handleResendOtp}
+                  disabled={isLoading || cooldownSeconds > 0}
+                >
+                  {cooldownSeconds > 0 ? `Resend in ${cooldownSeconds}s` : "Resend Code"}
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex min-h-[34px] cursor-pointer items-center justify-center gap-2 rounded-[14px] border border-input-border bg-[#f1f5f9] px-[0.95rem] py-[0.45rem] font-sans text-[0.78rem] font-extrabold text-text-primary shadow-none transition-all duration-[160ms] ease-in-out hover:bg-[#e2e8f0]"
+                  onClick={() => { setIsVerifyingOtp(false); setOtpCode(""); }}
+                >
+                  Edit Email
+                </button>
               </div>
             </div>
           )}
@@ -226,10 +229,10 @@ export function LoginPage({ onLogin, sessionMessage }: LoginPageProps) {
 
         {/* Toggle between Login and Register */}
         {!isVerifyingOtp && (
-          <div style={{ textAlign: 'center', marginTop: '1.5rem' }}>
-            <button 
-              type="button" 
-              className="mini-btn"
+          <div className="mt-6 text-center">
+            <button
+              type="button"
+              className="inline-flex min-h-[34px] cursor-pointer items-center justify-center gap-2 rounded-[14px] border border-input-border bg-[#f1f5f9] px-[0.95rem] py-[0.45rem] font-sans text-[0.78rem] font-extrabold text-text-primary shadow-none transition-all duration-[160ms] ease-in-out hover:bg-[#e2e8f0]"
               onClick={() => {
                 setIsRegistering(!isRegistering);
                 setErrorMsg("");

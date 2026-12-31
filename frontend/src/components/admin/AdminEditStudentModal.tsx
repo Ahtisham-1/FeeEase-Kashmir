@@ -62,44 +62,53 @@ function AdminEditStudentForm({
 
   return (
     <>
-      <div className="modal-header">
-        <h3 id="edit-modal-title" className="modal-title" style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          <EditIcon className="title-icon" />
+      <div className="mb-[1.15rem]">
+        <h3
+          id="edit-modal-title"
+          className="flex items-center gap-2 text-[1.1rem] font-extrabold tracking-[-0.02em] text-text-primary"
+        >
+          <EditIcon className="size-[18px] shrink-0 text-emerald-primary" />
           <span>EDIT STUDENT & TRANSPORT SETTINGS</span>
         </h3>
-        <span className="timestamp" style={{ marginTop: "0.25rem", display: "block" }}>
+        <span className="mt-1 block text-[0.76rem] text-text-secondary">
           ID: {student.id} • Class {student.gradeName}
         </span>
       </div>
 
-      <form onSubmit={handleSubmit} className="modal-form" style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-        <div className="input-group">
-          <label className="box-label">Student Full Name</label>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <div className="flex w-full flex-col gap-[0.4rem]">
+          <label className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary">
+            Student Full Name
+          </label>
           <input
             type="text"
-            className="text-input"
+            className="min-h-[44px] w-full rounded-[14px] border border-input-border bg-input-bg px-4 py-3 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
             value={studentName}
             onChange={(e) => setStudentName(e.target.value)}
             required
           />
         </div>
 
-        <div className="input-group">
-          <label className="box-label">Parent / Guardian Name</label>
+        <div className="flex w-full flex-col gap-[0.4rem]">
+          <label className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary">
+            Parent / Guardian Name
+          </label>
           <input
             type="text"
-            className="text-input"
+            className="min-h-[44px] w-full rounded-[14px] border border-input-border bg-input-bg px-4 py-3 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
             value={parentName}
             onChange={(e) => setParentName(e.target.value)}
             required
           />
         </div>
 
-        <div className="input-group">
-          <label className="box-label">Parent Phone Number</label>
+        <div className="flex w-full flex-col gap-[0.4rem]">
+          <label className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary">
+            Parent Phone Number
+          </label>
           <input
             type="tel"
-            className="text-input"
+            className="min-h-[44px] w-full rounded-[14px] border border-input-border bg-input-bg px-4 py-3 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             required
@@ -107,31 +116,36 @@ function AdminEditStudentForm({
         </div>
 
         {/* Bus Service & Variable Transport Fee */}
-        <div style={{ background: "var(--input-bg)", padding: "0.85rem 1rem", borderRadius: "var(--radius-md)", border: "1px solid var(--input-border)", display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-          <label className="checkbox-container">
+        <div className="flex flex-col gap-3 rounded-[14px] border border-input-border bg-input-bg px-4 py-[0.85rem]">
+          <label className="inline-flex cursor-pointer items-center gap-[0.55rem] text-[0.85rem] font-semibold text-text-primary">
             <input
               type="checkbox"
-              className="custom-checkbox"
+              className="size-[18px] cursor-pointer accent-emerald-primary"
               checked={hasTransport}
               onChange={(e) => setHasTransport(e.target.checked)}
             />
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
-              <BusIcon style={{ width: "16px", height: "16px", color: "var(--emerald-dark)" }} />
+            <span className="inline-flex items-center gap-[0.35rem]">
+              <BusIcon className="size-4 text-emerald-dark" />
               <strong>Enrolled in Bus Service</strong>
             </span>
           </label>
 
           {hasTransport && (
-            <div className="input-group" style={{ marginTop: "0.25rem" }}>
-              <label htmlFor="edit-transport-fee-input" className="box-label">
+            <div className="mt-1 flex w-full flex-col gap-[0.4rem]">
+              <label
+                htmlFor="edit-transport-fee-input"
+                className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary"
+              >
                 MONTHLY TRANSPORT FEE (₹) — BASED ON DISTANCE / ROUTE
               </label>
-              <div className="currency-input-wrapper">
-                <span className="currency-symbol">₹</span>
+              <div className="relative flex w-full items-center">
+                <span className="pointer-events-none absolute left-4 text-[1rem] font-extrabold text-emerald-dark">
+                  ₹
+                </span>
                 <input
                   id="edit-transport-fee-input"
                   type="number"
-                  className="number-input"
+                  className="min-h-[44px] w-full rounded-[14px] border border-input-border bg-input-bg py-3 pl-[2.2rem] pr-4 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
                   placeholder="e.g. 500, 1000, 1500"
                   value={transportFeeInput}
                   onChange={(e) => setTransportFeeInput(e.target.value)}
@@ -139,24 +153,27 @@ function AdminEditStudentForm({
                   required
                 />
               </div>
-              <span className="timestamp" style={{ color: "var(--emerald-dark)" }}>
+              <span className="text-[0.76rem] text-emerald-dark">
                 💡 Variable rate: Set according to student distance (e.g. 2km = ₹500, 10km = ₹1,000).
               </span>
             </div>
           )}
         </div>
 
-        <div className="modal-actions">
+        <div className="mt-5 flex gap-3 max-[440px]:flex-col-reverse">
           <button
             type="button"
-            className="role-btn cancel-btn"
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-[0.45rem] whitespace-nowrap rounded-full border-0 bg-[#f1f5f9] px-[1.15rem] py-2 font-sans text-[0.82rem] font-bold text-text-primary shadow-none transition-all duration-[160ms] ease-in-out hover:bg-[#e2e8f0] max-[440px]:w-full"
             onClick={onClose}
           >
-            <XIcon className="btn-icon" />
+            <XIcon className="size-[18px] shrink-0" />
             <span>Cancel</span>
           </button>
-          <button type="submit" className="pay-btn save-btn">
-            <CheckIcon className="btn-icon" />
+          <button
+            type="submit"
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[14px] border-0 bg-emerald-gradient px-[1.35rem] py-3 font-sans text-[0.9rem] font-extrabold text-white shadow-emerald-glow transition-all duration-[160ms] ease-in-out hover:-translate-y-px hover:shadow-emerald-glow-hover hover:brightness-105 active:translate-y-px active:brightness-[0.96] max-[440px]:w-full"
+          >
+            <CheckIcon className="size-[18px] shrink-0" />
             <span>Save Profile & Transport</span>
           </button>
         </div>
@@ -180,13 +197,16 @@ export function AdminEditStudentModal({
 
   return (
     <div
-      className="modal-overlay"
+      className="fixed inset-0 z-[1000] flex animate-overlay-fade-in items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[8px]"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="edit-modal-title"
     >
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="thin-scrollbar max-h-[90vh] w-full max-w-[480px] animate-modal-pop-in overflow-y-auto rounded-[20px] border border-input-border bg-white p-[1.85rem] shadow-modal max-[480px]:rounded-[14px] max-[480px]:px-4 max-[480px]:py-5"
+        onClick={(e) => e.stopPropagation()}
+      >
         <AdminEditStudentForm
           key={student.id}
           student={student}
