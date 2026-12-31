@@ -19,6 +19,9 @@ export interface AdminPromoteClassProps {
   onPromoteSubmit: (selectedStudentIds: string[]) => void;
 }
 
+const controlButtonClass =
+  "inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] border border-[#e6e8ea] bg-white px-3 text-[13px] font-medium text-[#161618] shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-colors duration-150 hover:bg-[#fafafa] focus-visible:outline-[#161618] disabled:pointer-events-none disabled:opacity-45";
+
 export function AdminPromoteClass({
   gradeClass,
   gradeStudents,
@@ -76,241 +79,259 @@ export function AdminPromoteClass({
     currentIndex < gradeClass.length - 1
       ? gradeClass[currentIndex + 1]
       : "Graduated";
+  const nextGradeLabel = nextGrade === "Graduated" ? "Graduated" : `Class ${nextGrade}`;
 
   const filteredStudents = gradeStudents.filter((student) =>
-    student.name.toLowerCase().includes(searchQuery.toLowerCase())
+    student.name.toLowerCase().includes(searchQuery.toLowerCase()),
   );
 
   return (
-    <div
-      className="relative w-full animate-card-enter rounded-[20px] border border-card-border bg-card-bg p-7 shadow-card transition-all duration-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[#cbd5e1] hover:shadow-card-hover max-[600px]:rounded-[14px] max-[600px]:px-4 max-[600px]:py-5"
-      role="region"
+    <section
+      className="w-full overflow-hidden rounded-[12px] border border-[#e6e8ea] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
       aria-label="Class Promotion Tool"
     >
-      <div className="mb-5 flex flex-wrap items-center justify-center gap-2 text-center text-[0.82rem] font-extrabold uppercase tracking-[0.05em] text-emerald-dark max-[480px]:mb-4 max-[480px]:text-[0.78rem]">
-        <TrendingUpIcon className="size-[18px] shrink-0 text-emerald-primary" />
-        <span>ANNUAL ACADEMIC CLASS PROMOTION</span>
-      </div>
-
       <form onSubmit={handleInitiatePromotion}>
-        {/* Top Section */}
-        <div className="mb-4 flex w-full flex-col gap-[0.4rem]">
-          <label
-            htmlFor="promote-grade-select"
-            className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary"
-          >
-            SELECT GRADE TO PROMOTE
-          </label>
-          <select
-            id="promote-grade-select"
-            className="select-chevron min-h-[44px] w-full cursor-pointer appearance-none rounded-[14px] border border-input-border bg-input-bg py-3 pl-4 pr-10 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
-            value={selectedGrade}
-            onChange={(e) => onDropdownChange(e.target.value)}
-          >
-            {gradeClass.map((grade) => (
-              <option key={grade} value={grade}>
-                Class {grade}
-              </option>
-            ))}
-          </select>
+        {/* Card Header: Grade Picker & Promotion Trajectory */}
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#f0f0f0] px-5 py-4">
+          <div className="min-w-0">
+            <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-[#161618]">
+              Annual academic class promotion
+            </h2>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center rounded-full border border-[#e6e8ea] bg-[#f4f4f5] px-2.5 py-0.5 text-xs font-medium text-[#525252]">
+                Class {selectedGrade}
+              </span>
+              <ArrowRightIcon className="size-3.5 shrink-0 text-[#707070]" />
+              <span className="inline-flex items-center rounded-full border border-[#cfe9da] bg-[#f0faf4] px-2.5 py-0.5 text-xs font-medium text-[#167e4b]">
+                {nextGradeLabel}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="promote-grade-select"
+              className="text-xs font-medium text-[#525252]"
+            >
+              Grade to promote
+            </label>
+            <select
+              id="promote-grade-select"
+              className="select-chevron-ink h-9 min-w-[160px] cursor-pointer appearance-none rounded-[8px] border border-[#e6e8ea] bg-white pl-3 pr-9 text-sm font-medium text-[#161618] shadow-[0_1px_2px_rgba(0,0,0,0.03)] outline-none transition-[border-color,box-shadow] duration-150 hover:bg-[#fafafa] focus:border-[#161618] focus:ring-2 focus:ring-[#161618]/10"
+              value={selectedGrade}
+              onChange={(e) => onDropdownChange(e.target.value)}
+            >
+              {gradeClass.map((grade) => (
+                <option key={grade} value={grade}>
+                  Class {grade}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        {/* Lower Main 2-Column Grid */}
-        <div className="grid grid-cols-[1fr_1.25fr] items-start gap-6 max-[860px]:grid-cols-1 max-[860px]:gap-5">
-          {/* LEFT COLUMN */}
-          <div>
-            <div className="flex flex-col gap-2 rounded-[14px] border border-input-border bg-input-bg p-5">
-              <span className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary">
-                PROMOTION TRAJECTORY
-              </span>
-              <div className="mt-1 flex flex-wrap items-center gap-[0.65rem]">
-                <div className="rounded-full bg-[#e2e8f0] px-3 py-[0.4rem] text-[0.78rem] font-bold uppercase text-text-primary">
-                  Current: Class {selectedGrade}
-                </div>
-                <ArrowRightIcon className="size-[18px] text-emerald-dark" />
-                <div className="rounded-full bg-emerald-gradient px-3 py-[0.4rem] text-[0.78rem] font-bold uppercase text-white shadow-emerald-glow">
-                  Next: Class {nextGrade}
-                </div>
-              </div>
-              <p className="mt-[0.4rem] text-[0.82rem] text-text-secondary">
-                Checked students will advance to Class {nextGrade}. Unchecked students will remain in Class {selectedGrade}.
-              </p>
-            </div>
-
-            <div className="mt-[0.65rem]">
+        {/* Toolbar: Search & Bulk Selection */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f0f0f0] bg-[#fafafa]/50 px-5 py-3">
+          <div className="relative flex w-full max-w-[360px] items-center">
+            <SearchIcon className="pointer-events-none absolute left-3 size-4 text-[#707070]" />
+            <input
+              id="student-search-input"
+              type="text"
+              className="h-9 w-full rounded-[8px] border border-[#e6e8ea] bg-white pl-9 pr-9 text-sm text-[#161618] placeholder:text-[#707070] outline-none transition-[border-color,box-shadow] duration-150 focus:border-[#161618] focus:ring-2 focus:ring-[#161618]/10"
+              placeholder="Search student name to filter…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Search students by name"
+            />
+            {searchQuery && (
               <button
-                type="submit"
-                className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-[14px] border-0 bg-emerald-gradient px-[1.35rem] py-3 font-sans text-[0.9rem] font-extrabold text-white shadow-emerald-glow transition-all duration-[160ms] ease-in-out hover:-translate-y-px hover:shadow-emerald-glow-hover hover:brightness-105 active:translate-y-px active:brightness-[0.96] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:bg-none disabled:text-[#64748b] disabled:opacity-45 disabled:shadow-none"
-                disabled={selectedIDs.length === 0}
+                type="button"
+                className="absolute right-2 grid size-6 cursor-pointer place-items-center rounded-md text-[#707070] transition-colors hover:bg-black/[0.05] hover:text-[#161618] focus-visible:outline-[#161618]"
+                onClick={() => setSearchQuery("")}
+                aria-label="Clear search"
+                title="Clear search"
               >
-                <TrendingUpIcon className="size-[18px] shrink-0" />
-                <span>Promote {selectedIDs.length} Student{selectedIDs.length === 1 ? "" : "s"} to Class {nextGrade}</span>
+                <XIcon className="size-3.5" />
               </button>
-            </div>
+            )}
           </div>
 
-          {/* RIGHT COLUMN */}
-          <div>
-            <div className="mb-3 grid grid-cols-2 gap-[0.65rem]">
-              <button
-                type="button"
-                className="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-[0.45rem] whitespace-nowrap rounded-full border border-input-border bg-[#f1f5f9] px-3 py-2 font-sans text-[0.76rem] font-bold text-text-primary shadow-none transition-all duration-[160ms] ease-in-out hover:bg-[#e2e8f0]"
-                onClick={handleSelectAll}
-              >
-                <CheckIcon className="size-[18px] shrink-0" />
-                <span>Select All ({gradeStudents.length})</span>
-              </button>
-              <button
-                type="button"
-                className="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-[0.45rem] whitespace-nowrap rounded-full border border-input-border bg-[#f1f5f9] px-3 py-2 font-sans text-[0.76rem] font-bold text-text-primary shadow-none transition-all duration-[160ms] ease-in-out hover:bg-[#e2e8f0]"
-                onClick={handleDeselectAll}
-              >
-                <XIcon className="size-[18px] shrink-0" />
-                <span>Deselect All</span>
-              </button>
-            </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className={controlButtonClass}
+              onClick={handleSelectAll}
+              disabled={gradeStudents.length === 0}
+            >
+              <CheckIcon className="size-3.5 shrink-0 text-[#525252]" />
+              <span>Select all ({gradeStudents.length})</span>
+            </button>
+            <button
+              type="button"
+              className={controlButtonClass}
+              onClick={handleDeselectAll}
+              disabled={selectedIDs.length === 0}
+            >
+              <XIcon className="size-3.5 shrink-0 text-[#525252]" />
+              <span>Deselect all</span>
+            </button>
+          </div>
+        </div>
 
-            <div className="mb-3 flex w-full flex-col gap-[0.4rem]">
-              <label
-                htmlFor="student-search-input"
-                className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary"
-              >
-                SEARCH BY NAME:
-              </label>
-              <div className="relative flex w-full items-center">
-                <SearchIcon className="pointer-events-none absolute left-[0.85rem] text-text-muted" />
-                <input
-                  id="student-search-input"
-                  type="text"
-                  className="min-h-[44px] w-full rounded-[14px] border border-input-border bg-input-bg py-3 pl-[2.35rem] pr-4 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
-                  placeholder="Type student name to filter..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
-              </div>
-            </div>
+        {/* Checklist Rows */}
+        {gradeStudents.length === 0 ? (
+          <div className="px-5 py-10 text-center text-sm text-[#707070]">
+            No students enrolled in Class {selectedGrade} to promote.
+          </div>
+        ) : filteredStudents.length === 0 ? (
+          <div className="px-5 py-10 text-center text-sm text-[#707070]">
+            No students found matching &ldquo;{searchQuery}&rdquo;.
+          </div>
+        ) : (
+          <div className="thin-scrollbar max-h-[380px] overflow-y-auto divide-y divide-[#f0f0f0]">
+            {filteredStudents.map((student) => {
+              const isChecked = selectedIDs.includes(student.id);
 
-            <div className="rounded-[14px] border border-input-border bg-input-bg p-[0.65rem]">
-              {gradeStudents.length === 0 ? (
-                <p className="px-2 py-6 text-center text-[0.85rem] leading-[1.55] text-text-secondary">
-                  No students enrolled in Class {selectedGrade} to promote.
-                </p>
-              ) : filteredStudents.length === 0 ? (
-                <p className="px-2 py-6 text-center text-[0.85rem] leading-[1.55] text-text-secondary">
-                  No students found matching "{searchQuery}".
-                </p>
-              ) : (
-                <div className="thin-scrollbar flex max-h-[240px] flex-col gap-[0.45rem] overflow-y-auto pr-1">
-                  {filteredStudents.map((student) => {
-                    const isChecked = selectedIDs.includes(student.id);
-
-                    return (
-                      <div
-                        key={student.id}
-                        className={`flex cursor-pointer items-center justify-between rounded-[8px] border px-[0.95rem] py-[0.7rem] transition-all duration-[160ms] ease-in-out hover:border-[#cbd5e1] ${
-                          isChecked
-                            ? "border-success-border bg-emerald-light"
-                            : "border-card-border bg-white opacity-60"
+              return (
+                <div
+                  key={student.id}
+                  className="flex h-14 cursor-pointer items-center justify-between gap-3 px-5 transition-colors duration-150 hover:bg-[#fcfcfc]"
+                  onClick={() => handleToggle(student.id)}
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-full border border-[#e6e8ea] bg-[#f5f5f5] text-[#525252]">
+                      <UserIcon className="size-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p
+                        className={`truncate text-sm font-medium ${
+                          isChecked ? "text-[#161618]" : "text-[#707070]"
                         }`}
-                        onClick={() => handleToggle(student.id)}
                       >
-                        <div>
-                          <strong className="flex flex-wrap items-center gap-[0.4rem] text-[0.92rem] font-bold text-text-primary">
-                            <UserIcon className="size-[15px] shrink-0 text-emerald-dark" />
-                            <span>{student.name}</span>
-                          </strong>
-                          <span className="text-[0.72rem] font-bold text-text-muted">
-                            ID: {student.id}
-                          </span>
-                        </div>
+                        {student.name}
+                      </p>
+                      <p className="font-mono text-[11.5px] text-[#707070]">
+                        ID: {student.id}
+                      </p>
+                    </div>
+                  </div>
 
-                        <div onClick={(e) => e.stopPropagation()}>
-                          <input
-                            type="checkbox"
-                            className="size-[18px] cursor-pointer accent-emerald-primary"
-                            checked={isChecked}
-                            onChange={() => handleToggle(student.id)}
-                            aria-label={`Select ${student.name} for promotion`}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      className="size-4 cursor-pointer accent-[#167e4b]"
+                      checked={isChecked}
+                      onChange={() => handleToggle(student.id)}
+                      aria-label={`Select ${student.name} for promotion`}
+                    />
+                  </div>
                 </div>
-              )}
-            </div>
+              );
+            })}
           </div>
+        )}
+
+        {/* Footer Action Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#f0f0f0] bg-[#fafafa]/70 px-5 py-3.5">
+          <p className="text-xs text-[#707070] tabular-nums">
+            <strong className="font-semibold text-[#161618]">{selectedIDs.length}</strong> of{" "}
+            <strong className="font-semibold text-[#161618]">{gradeStudents.length}</strong> selected · Unchecked students remain in Class {selectedGrade}.
+          </p>
+
+          <button
+            type="submit"
+            className="inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border border-[#167e4b] bg-[#167e4b] px-4 py-2 text-center text-sm font-medium text-white shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-[background-color,box-shadow] duration-150 hover:border-[#12693e] hover:bg-[#12693e] hover:shadow-[0_6px_16px_-6px_rgba(22,126,75,0.45)] focus-visible:outline-[#167e4b] disabled:pointer-events-none disabled:opacity-45 max-[480px]:w-full"
+            disabled={selectedIDs.length === 0}
+          >
+            <TrendingUpIcon className="size-4 shrink-0" />
+            <span>
+              Promote {selectedIDs.length} Student{selectedIDs.length === 1 ? "" : "s"} to {nextGradeLabel}
+            </span>
+          </button>
         </div>
       </form>
 
       {/* Confirmation Modal */}
       {isConfirmModalOpen && (
         <div
-          className="fixed inset-0 z-[1000] flex animate-overlay-fade-in items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[8px]"
+          className="fixed inset-0 z-50 flex animate-overlay-fade-in items-center justify-center bg-black/30 p-4 backdrop-blur-[2px]"
           onClick={handleCancelPromotion}
           role="dialog"
           aria-modal="true"
           aria-labelledby="promo-confirm-title"
         >
           <div
-            className="thin-scrollbar max-h-[90vh] w-full max-w-[480px] animate-modal-pop-in overflow-y-auto rounded-[20px] border border-input-border bg-white p-[1.85rem] shadow-modal max-[480px]:rounded-[14px] max-[480px]:px-4 max-[480px]:py-5"
+            className="thin-scrollbar max-h-[calc(100dvh-2rem)] w-full max-w-[480px] animate-modal-pop-in overflow-y-auto rounded-[16px] border border-[#e6e8ea] bg-white shadow-[0_20px_40px_-8px_rgba(0,0,0,0.16)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-[1.15rem]">
-              <h3
-                id="promo-confirm-title"
-                className="text-[1.1rem] font-extrabold tracking-[-0.02em] text-text-primary"
+            <div className="flex items-start justify-between gap-3 border-b border-[#f0f0f0] px-5 py-4">
+              <div>
+                <h3
+                  id="promo-confirm-title"
+                  className="text-[16px] font-semibold tracking-[-0.015em] text-[#161618]"
+                >
+                  Confirm class cohort promotion
+                </h3>
+                <p className="mt-0.5 text-xs text-[#707070]">
+                  Please verify this academic advancement action before proceeding
+                </p>
+              </div>
+              <button
+                type="button"
+                className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-[8px] text-[#525252] transition-colors hover:bg-black/[0.05] hover:text-[#161618] focus-visible:outline-[#161618]"
+                onClick={handleCancelPromotion}
+                aria-label="Close confirmation modal"
               >
-                CONFIRM CLASS COHORT PROMOTION
-              </h3>
+                <XIcon className="size-4" />
+              </button>
             </div>
 
-            <div>
-              <p className="mb-3 text-[0.85rem] text-text-secondary">
-                Please verify this academic advancement action before proceeding:
-              </p>
-
-              <div className="my-4 flex flex-col gap-[0.3rem] rounded-[14px] border border-success-border bg-emerald-light p-[1.15rem]">
-                <span className="text-[0.7rem] font-extrabold uppercase tracking-[0.05em] text-emerald-dark">
-                  ACADEMIC PROMOTION PATH:
+            <div className="flex flex-col gap-4 px-5 py-5">
+              <div className="flex flex-col gap-1.5 rounded-[12px] border border-[#e6e8ea] bg-[#fafafa] p-4">
+                <span className="text-xs font-medium text-[#707070]">
+                  Academic promotion path
                 </span>
-                <strong className="text-[1.2rem] text-text-primary">
-                  Class {selectedGrade} ➔ Class {nextGrade}
+                <strong className="inline-flex flex-wrap items-center gap-2 text-[15px] font-semibold text-[#161618]">
+                  <span>Class {selectedGrade}</span>
+                  <ArrowRightIcon className="size-4 shrink-0 text-[#525252]" />
+                  <span>{nextGradeLabel}</span>
                 </strong>
-                <span className="text-[1.35rem] font-black tracking-[-0.03em] text-emerald-dark tabular-nums">
-                  {selectedIDs.length} of {gradeStudents.length} Students Selected
+                <span className="mt-1 text-[30px] font-semibold leading-9 tracking-[-0.02em] text-[#161618] tabular-nums">
+                  {selectedIDs.length} of {gradeStudents.length}
+                </span>
+                <span className="text-xs text-[#707070]">
+                  students selected for promotion
                 </span>
               </div>
 
-              <p className="flex items-center gap-[0.4rem] text-[0.76rem] text-text-secondary">
-                <ShieldIcon className="size-4 shrink-0 text-emerald-dark" />
+              <p className="flex items-start gap-2 text-xs leading-relaxed text-[#6b6b70]">
+                <ShieldIcon className="mt-0.5 size-4 shrink-0 text-[#525252]" />
                 <span>Advances student grade levels across the entire school registry.</span>
               </p>
             </div>
 
-            <div className="mt-5 flex gap-3 max-[440px]:flex-col-reverse">
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#f0f0f0] bg-[#fafafa]/70 px-5 py-3.5">
               <button
                 type="button"
-                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-[0.45rem] whitespace-nowrap rounded-full border-0 bg-[#f1f5f9] px-[1.15rem] py-2 font-sans text-[0.82rem] font-bold text-text-primary shadow-none transition-all duration-[160ms] ease-in-out hover:bg-[#e2e8f0] max-[440px]:w-full"
+                className="inline-flex h-9 cursor-pointer items-center justify-center rounded-[8px] border border-[#e6e8ea] bg-white px-4 text-sm font-medium text-[#161618] shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-colors hover:bg-[#fafafa] focus-visible:outline-[#161618]"
                 onClick={handleCancelPromotion}
               >
-                <XIcon className="size-[18px] shrink-0" />
-                <span>Cancel</span>
+                Cancel
               </button>
 
               <button
                 type="button"
-                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[14px] border-0 bg-emerald-gradient px-[1.35rem] py-3 font-sans text-[0.9rem] font-extrabold text-white shadow-emerald-glow transition-all duration-[160ms] ease-in-out hover:-translate-y-px hover:shadow-emerald-glow-hover hover:brightness-105 active:translate-y-px active:brightness-[0.96] max-[440px]:w-full"
+                className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border border-[#167e4b] bg-[#167e4b] px-4 text-sm font-medium text-white shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-[background-color,box-shadow] duration-150 hover:border-[#12693e] hover:bg-[#12693e] hover:shadow-[0_6px_16px_-6px_rgba(22,126,75,0.45)] focus-visible:outline-[#167e4b]"
                 onClick={handleProceedPromotion}
               >
-                <CheckIcon className="size-[18px] shrink-0" />
-                <span>Proceed & Promote</span>
+                <CheckIcon className="size-4 shrink-0" />
+                <span>Proceed &amp; Promote</span>
               </button>
             </div>
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }
 

@@ -1,15 +1,24 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { NewStudentData } from "../../types";
-import { PlusIcon, BusIcon } from "../common/Icons";
+import { PlusIcon, BusIcon, XIcon } from "../common/Icons";
 
 export interface AdminAddStudentFormProps {
   classGrade: string[];
-  onAddStudent: (data: NewStudentData) => void;
+  isOpen: boolean;
+  onClose: () => void;
+  onAddStudent: (data: NewStudentData) => void | Promise<void>;
   onClassChange?: (grade: string) => void;
 }
 
+const inputClass =
+  "h-10 w-full rounded-[8px] border border-[#e6e8ea] bg-white px-3 text-sm font-normal text-[#161618] placeholder:text-[#707070] shadow-[0_1px_2px_rgba(0,0,0,0.03)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-[#161618] focus:ring-2 focus:ring-[#161618]/10";
+
+const labelClass = "text-xs font-medium text-[#525252]";
+
 export function AdminAddStudentForm({
   classGrade,
+  isOpen,
+  onClose,
   onAddStudent,
   onClassChange,
 }: AdminAddStudentFormProps) {
@@ -22,6 +31,25 @@ export function AdminAddStudentForm({
   const [transportFeeInput, setTransportFeeInput] = useState("1000");
   const [validationError, setValidationError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setValidationError(null);
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  function handleClose() {
+    setValidationError(null);
+    onClose();
+  }
+
   function handleClassroomSelectChange(event: React.ChangeEvent<HTMLSelectElement>) {
     const newGrade = event.target.value;
     setSelectedGrade(newGrade);
@@ -30,7 +58,7 @@ export function AdminAddStudentForm({
     }
   }
 
-  function handleEnrollmentSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleEnrollmentSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setValidationError(null);
 
@@ -59,7 +87,7 @@ export function AdminAddStudentForm({
       return;
     }
 
-    onAddStudent({
+    await onAddStudent({
       studentName: studentFullName.trim(),
       parentName: parentFullName.trim(),
       phone: phoneNumber.trim(),
@@ -79,196 +107,200 @@ export function AdminAddStudentForm({
 
   return (
     <div
-      className="relative w-full animate-card-enter rounded-[20px] border border-card-border bg-card-bg p-7 shadow-card transition-all duration-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[#cbd5e1] hover:shadow-card-hover max-[600px]:rounded-[14px] max-[600px]:px-4 max-[600px]:py-5"
-      role="region"
-      aria-label="Student Enrollment Form"
+      className="fixed inset-0 z-50 flex animate-overlay-fade-in items-center justify-center bg-black/30 p-4 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="enroll-student-modal-title"
+      onClick={handleClose}
     >
-      <div className="mb-5 flex flex-wrap items-center justify-center gap-2 text-center text-[0.82rem] font-extrabold uppercase tracking-[0.05em] text-emerald-dark max-[480px]:mb-4 max-[480px]:text-[0.78rem]">
-        <PlusIcon className="size-[18px] shrink-0 text-emerald-primary" />
-        <span>ENROLL NEW STUDENT & GUARDIAN</span>
-      </div>
-
-      <form onSubmit={handleEnrollmentSubmit} className="flex flex-col gap-[0.4rem]">
-        {/* Top Field: Select Class */}
-        <div className="mb-3 flex w-full flex-col gap-[0.4rem]">
-          <label
-            htmlFor="enroll-class-select"
-            className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary"
+      <div
+        className="thin-scrollbar max-h-[calc(100dvh-2rem)] w-full max-w-[600px] animate-modal-pop-in overflow-y-auto rounded-[16px] border border-[#e6e8ea] bg-white shadow-[0_20px_40px_-8px_rgba(0,0,0,0.16)]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-[#f0f0f0] px-5 py-4">
+          <div>
+            <h2
+              id="enroll-student-modal-title"
+              className="text-[16px] font-semibold tracking-[-0.015em] text-[#161618]"
+            >
+              Enroll new student &amp; guardian
+            </h2>
+            <p className="mt-0.5 text-xs text-[#707070]">
+              Register a student into a classroom with guardian contact details and monthly fee
+            </p>
+          </div>
+          <button
+            type="button"
+            className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-[8px] text-[#525252] transition-colors hover:bg-black/[0.05] hover:text-[#161618] focus-visible:outline-[#161618]"
+            onClick={handleClose}
+            aria-label="Close enrollment modal"
           >
-            SELECT CLASSROOM
-          </label>
-          <select
-            id="enroll-class-select"
-            className="select-chevron min-h-[44px] w-full cursor-pointer appearance-none rounded-[14px] border border-input-border bg-input-bg py-3 pl-4 pr-10 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
-            value={selectedGrade}
-            onChange={handleClassroomSelectChange}
-            aria-label="Select Enrollment Classroom"
-          >
-            {classGrade.map((grade) => (
-              <option key={grade} value={grade}>
-                Class {grade}
-              </option>
-            ))}
-          </select>
+            <XIcon className="size-4" />
+          </button>
         </div>
 
-        {/* Row 1: Student Name & Parent Name */}
-        <div className="grid grid-cols-2 gap-[0.85rem] max-[768px]:grid-cols-1">
-          <div className="flex w-full flex-col gap-[0.4rem]">
-            <label
-              htmlFor="student-name-input"
-              className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary"
-            >
-              STUDENT NAME *
-            </label>
-            <input
-              id="student-name-input"
-              type="text"
-              className="min-h-[44px] w-full rounded-[14px] border border-input-border bg-input-bg px-4 py-3 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
-              placeholder="e.g. Zaid Farooq"
-              value={studentFullName}
-              onChange={(e) => {
-                setStudentFullName(e.target.value);
-                if (validationError) setValidationError(null);
-              }}
-            />
-          </div>
+        <form onSubmit={handleEnrollmentSubmit}>
+          <div className="flex flex-col gap-4 px-5 py-5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5 sm:col-span-2">
+                <label htmlFor="enroll-class-select" className={labelClass}>
+                  Classroom
+                </label>
+                <select
+                  id="enroll-class-select"
+                  className={`${inputClass} select-chevron-ink cursor-pointer appearance-none pr-9`}
+                  value={selectedGrade}
+                  onChange={handleClassroomSelectChange}
+                  aria-label="Select Enrollment Classroom"
+                >
+                  {classGrade.map((grade) => (
+                    <option key={grade} value={grade}>
+                      Class {grade}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          <div className="flex w-full flex-col gap-[0.4rem]">
-            <label
-              htmlFor="parent-name-input"
-              className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary"
-            >
-              PARENT NAME *
-            </label>
-            <input
-              id="parent-name-input"
-              type="text"
-              className="min-h-[44px] w-full rounded-[14px] border border-input-border bg-input-bg px-4 py-3 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
-              placeholder="e.g. Farooq Ahmad"
-              value={parentFullName}
-              onChange={(e) => {
-                setParentFullName(e.target.value);
-                if (validationError) setValidationError(null);
-              }}
-            />
-          </div>
-        </div>
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="student-name-input" className={labelClass}>
+                  Student name *
+                </label>
+                <input
+                  id="student-name-input"
+                  type="text"
+                  className={inputClass}
+                  placeholder="e.g. Zaid Farooq"
+                  value={studentFullName}
+                  onChange={(e) => {
+                    setStudentFullName(e.target.value);
+                    if (validationError) setValidationError(null);
+                  }}
+                />
+              </div>
 
-        {/* Row 2: Phone Number & Transport Toggle */}
-        <div className="mt-[0.65rem] grid grid-cols-2 items-center gap-[0.85rem] max-[768px]:grid-cols-1">
-          <div className="flex w-full flex-col gap-[0.4rem]">
-            <label
-              htmlFor="phone-input"
-              className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary"
-            >
-              PHONE NUMBER *
-            </label>
-            <input
-              id="phone-input"
-              type="tel"
-              className="min-h-[44px] w-full rounded-[14px] border border-input-border bg-input-bg px-4 py-3 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
-              placeholder="e.g. 9876543210"
-              value={phoneNumber}
-              onChange={(e) => {
-                setPhoneNumber(e.target.value);
-                if (validationError) setValidationError(null);
-              }}
-            />
-          </div>
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="parent-name-input" className={labelClass}>
+                  Parent name *
+                </label>
+                <input
+                  id="parent-name-input"
+                  type="text"
+                  className={inputClass}
+                  placeholder="e.g. Farooq Ahmad"
+                  value={parentFullName}
+                  onChange={(e) => {
+                    setParentFullName(e.target.value);
+                    if (validationError) setValidationError(null);
+                  }}
+                />
+              </div>
 
-          <div className="mt-4 flex w-full flex-col gap-[0.4rem] max-[768px]:mt-1">
-            <label className="inline-flex cursor-pointer items-center gap-[0.55rem] text-[0.85rem] font-semibold text-text-primary">
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="phone-input" className={labelClass}>
+                  Phone number *
+                </label>
+                <input
+                  id="phone-input"
+                  type="tel"
+                  className={`${inputClass} tabular-nums`}
+                  placeholder="e.g. 9876543210"
+                  value={phoneNumber}
+                  onChange={(e) => {
+                    setPhoneNumber(e.target.value);
+                    if (validationError) setValidationError(null);
+                  }}
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="tuition-fee-input" className={labelClass}>
+                  Base monthly tuition (₹)
+                </label>
+                <div className="relative flex items-center">
+                  <span className="pointer-events-none absolute left-3 text-sm font-medium text-[#707070]">
+                    ₹
+                  </span>
+                  <input
+                    id="tuition-fee-input"
+                    type="number"
+                    className={`${inputClass} pl-7 tabular-nums`}
+                    placeholder="Enter fee amount"
+                    value={baseMonthlyTuition}
+                    onChange={(e) => {
+                      setBaseMonthlyTuition(e.target.value);
+                      if (validationError) setValidationError(null);
+                    }}
+                    min="1"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <label className="flex h-10 cursor-pointer items-center gap-2.5 rounded-[8px] border border-[#e6e8ea] bg-[#fafafa] px-3 text-sm font-medium text-[#161618] transition-colors hover:bg-[#f4f4f5]">
               <input
                 type="checkbox"
+                className="size-4 cursor-pointer accent-[#167e4b]"
                 checked={hasBusTransport}
                 onChange={(e) => setHasBusTransport(e.target.checked)}
               />
-              <span className="inline-flex cursor-pointer items-center gap-[0.35rem] text-[0.85rem] font-semibold">
-                <BusIcon className="size-[15px] shrink-0 text-emerald-dark" />
-                <span>Add Bus Service</span>
-              </span>
+              <BusIcon className="size-4 shrink-0 text-[#525252]" />
+              <span>Add bus service</span>
             </label>
-          </div>
-        </div>
 
-        {/* Conditional Transport Fee Input based on distance */}
-        {hasBusTransport && (
-          <div className="mt-[0.65rem] flex w-full flex-col gap-[0.4rem] rounded-[14px] border border-input-border bg-input-bg px-4 py-3">
-            <label
-              htmlFor="enroll-transport-fee"
-              className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary"
+            {hasBusTransport && (
+              <div className="flex flex-col gap-2 rounded-[10px] border border-[#e6e8ea] bg-[#fafafa] p-4">
+                <label htmlFor="enroll-transport-fee" className={labelClass}>
+                  Monthly transport fee (₹)
+                </label>
+                <div className="relative flex items-center">
+                  <span className="pointer-events-none absolute left-3 text-sm font-medium text-[#707070]">
+                    ₹
+                  </span>
+                  <input
+                    id="enroll-transport-fee"
+                    type="number"
+                    className={`${inputClass} pl-7 tabular-nums`}
+                    placeholder="e.g. 500, 1000, 1500"
+                    value={transportFeeInput}
+                    onChange={(e) => setTransportFeeInput(e.target.value)}
+                    min="0"
+                  />
+                </div>
+                <p className="text-xs leading-relaxed text-[#707070]">
+                  Set custom fare according to student route or distance (e.g. 2km = ₹500, 10km = ₹1,000).
+                </p>
+              </div>
+            )}
+
+            {validationError && (
+              <p
+                className="rounded-[8px] border border-[#fbe3e3] bg-[#fbf2f0] px-3 py-2 text-xs font-medium text-[#b91c1c]"
+                role="alert"
+              >
+                {validationError}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#f0f0f0] bg-[#fafafa]/70 px-5 py-3.5">
+            <button
+              type="button"
+              className="inline-flex h-9 cursor-pointer items-center justify-center rounded-[8px] border border-[#e6e8ea] bg-white px-4 text-sm font-medium text-[#161618] shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-colors hover:bg-[#fafafa] focus-visible:outline-[#161618]"
+              onClick={handleClose}
             >
-              CUSTOM MONTHLY TRANSPORT FEE (₹) — ROUTE / DISTANCE PRICING
-            </label>
-            <div className="relative flex w-full items-center">
-              <span className="pointer-events-none absolute left-4 text-[1rem] font-extrabold text-emerald-dark">
-                ₹
-              </span>
-              <input
-                id="enroll-transport-fee"
-                type="number"
-                className="min-h-[44px] w-full rounded-[14px] border border-input-border bg-input-bg py-3 pl-[2.2rem] pr-4 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
-                placeholder="e.g. 500, 1000, 1500"
-                value={transportFeeInput}
-                onChange={(e) => setTransportFeeInput(e.target.value)}
-                min="0"
-              />
-            </div>
-            <span className="text-[0.76rem] text-emerald-dark">
-              💡 Set custom fare according to student distance (e.g. 2km = ₹500, 10km = ₹1,000).
-            </span>
-          </div>
-        )}
+              Cancel
+            </button>
 
-        {/* Row 3: Base Monthly Fee & Submit Button */}
-        <div className="mt-[0.65rem] grid grid-cols-2 items-center gap-[0.85rem] max-[768px]:grid-cols-1">
-          <div className="flex w-full flex-col gap-[0.4rem]">
-            <label
-              htmlFor="tuition-fee-input"
-              className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary"
-            >
-              BASE MONTHLY TUITION (₹)
-            </label>
-            <div className="relative flex w-full items-center">
-              <span className="pointer-events-none absolute left-4 text-[1rem] font-extrabold text-emerald-dark">
-                ₹
-              </span>
-              <input
-                id="tuition-fee-input"
-                type="number"
-                className="min-h-[44px] w-full rounded-[14px] border border-input-border bg-input-bg py-3 pl-[2.2rem] pr-4 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
-                placeholder="Enter fee amount"
-                value={baseMonthlyTuition}
-                onChange={(e) => {
-                  setBaseMonthlyTuition(e.target.value);
-                  if (validationError) setValidationError(null);
-                }}
-                min="1"
-              />
-            </div>
-          </div>
-
-          <div className="mt-4 flex w-full flex-col gap-[0.4rem] max-[768px]:mt-1">
             <button
               type="submit"
-              className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-[14px] border-0 bg-emerald-gradient px-[1.35rem] py-3 font-sans text-[0.9rem] font-extrabold text-white shadow-emerald-glow transition-all duration-[160ms] ease-in-out hover:-translate-y-px hover:shadow-emerald-glow-hover hover:brightness-105 active:translate-y-px active:brightness-[0.96] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:bg-none disabled:text-[#64748b] disabled:opacity-45 disabled:shadow-none"
+              className="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] border border-[#167e4b] bg-[#167e4b] px-4 text-sm font-medium text-white shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-[background-color,box-shadow] duration-150 hover:border-[#12693e] hover:bg-[#12693e] hover:shadow-[0_6px_16px_-6px_rgba(22,126,75,0.45)] focus-visible:outline-[#167e4b] disabled:pointer-events-none disabled:opacity-50"
             >
-              <PlusIcon className="size-[18px] shrink-0" />
+              <PlusIcon className="size-4 shrink-0" />
               <span>Complete Enrollment</span>
             </button>
           </div>
-        </div>
-
-        {validationError && (
-          <div
-            className="mt-[0.65rem] rounded-[8px] border border-danger-border bg-danger-bg px-4 py-[0.65rem] text-[0.82rem] font-semibold text-danger-text"
-            role="alert"
-          >
-            {validationError}
-          </div>
-        )}
-      </form>
+        </form>
+      </div>
     </div>
   );
 }

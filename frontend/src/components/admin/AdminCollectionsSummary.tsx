@@ -28,68 +28,58 @@ export function AdminCollectionsSummary({ payments }: AdminCollectionsSummaryPro
     }
   }
 
+  const metrics = [
+    {
+      label: "Collected today",
+      value: formatRupees(todayRevenue),
+      meta: "24-Hour Settlement",
+      icon: (
+        <span
+          className="inline-block size-2 shrink-0 rounded-full bg-[#20aa4e]"
+          title="Live Today"
+          aria-hidden="true"
+        />
+      ),
+    },
+    {
+      label: "Monthly revenue",
+      value: formatRupees(thisMonthRevenue),
+      meta: `${now.toLocaleString(undefined, { month: "long" })} ${now.getFullYear()}`,
+      icon: <CalendarIcon className="size-4 shrink-0 text-[#707070]" />,
+    },
+    {
+      label: "Yearly revenue",
+      value: formatRupees(thisYearRevenue),
+      meta: `Academic Session ${now.getFullYear()}`,
+      icon: <TrendingUpIcon className="size-4 shrink-0 text-[#707070]" />,
+    },
+  ];
+
   return (
-    <div
-      className="relative w-full animate-card-enter rounded-[20px] border border-card-border bg-card-bg p-7 shadow-card transition-all duration-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[#cbd5e1] hover:shadow-card-hover max-[600px]:rounded-[14px] max-[600px]:px-4 max-[600px]:py-5"
-      role="region"
+    <section
+      className="w-full overflow-hidden rounded-[12px] border border-[#e6e8ea] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
       aria-label="Collections Overview"
     >
-      <div className="mb-5 flex flex-wrap items-center justify-center gap-2 text-center text-[0.82rem] font-extrabold uppercase tracking-[0.05em] text-emerald-dark max-[480px]:mb-4 max-[480px]:text-[0.78rem]">
-        <TrendingUpIcon className="size-[18px] shrink-0 text-emerald-primary" />
-        <span>TOTAL SCHOOL REVENUE OVERVIEW</span>
+      <div className="grid grid-cols-1 divide-y divide-[#f0f0f0] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        {metrics.map((metric) => (
+          <div
+            key={metric.label}
+            className="flex flex-col gap-1.5 px-5 py-3.5 transition-colors duration-150 hover:bg-[#fcfcfc]"
+          >
+            <div className="flex items-center gap-2 text-sm text-[#6b6b70]">
+              {metric.icon}
+              <span className="truncate">{metric.label}</span>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <strong className="text-[26px] font-semibold leading-8 tracking-[-0.02em] text-[#161618] tabular-nums">
+                {metric.value}
+              </strong>
+              <span className="text-[13px] text-[#707070]">{metric.meta}</span>
+            </div>
+          </div>
+        ))}
       </div>
-
-      <div className="grid grid-cols-3 gap-[0.85rem] max-[640px]:grid-cols-1">
-        {/* 1. Daily Today */}
-        <div className="flex flex-col gap-[0.3rem] rounded-[14px] border border-input-border bg-input-bg px-4 py-[1.15rem]">
-          <div className="flex items-center justify-between">
-            <span className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary">
-              COLLECTED TODAY
-            </span>
-            <span
-              className="size-2 animate-pulse-dot rounded-full bg-emerald-primary shadow-[0_0_0_3px_rgba(16,185,129,0.2)]"
-              title="Live Today"
-            ></span>
-          </div>
-          <strong className="mt-[0.2rem] text-[clamp(1.1rem,3.5vw,1.35rem)] font-extrabold tracking-[-0.025em] text-emerald-dark tabular-nums">
-            {formatRupees(todayRevenue)}
-          </strong>
-          <span className="text-[0.72rem] text-text-muted">24-Hour Settlement</span>
-        </div>
-
-        {/* 2. Monthly */}
-        <div className="flex flex-col gap-[0.3rem] rounded-[14px] border border-input-border bg-input-bg px-4 py-[1.15rem]">
-          <div className="flex items-center justify-between">
-            <span className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary">
-              MONTHLY REVENUE
-            </span>
-            <CalendarIcon className="size-[18px] text-emerald-dark" />
-          </div>
-          <strong className="mt-[0.2rem] text-[clamp(1.1rem,3.5vw,1.35rem)] font-extrabold tracking-[-0.025em] text-emerald-dark tabular-nums">
-            {formatRupees(thisMonthRevenue)}
-          </strong>
-          <span className="text-[0.72rem] text-text-muted">
-            {now.toLocaleString(undefined, { month: "long" })} {now.getFullYear()}
-          </span>
-        </div>
-
-        {/* 3. Yearly */}
-        <div className="flex flex-col gap-[0.3rem] rounded-[14px] border border-input-border bg-input-bg px-4 py-[1.15rem]">
-          <div className="flex items-center justify-between">
-            <span className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary">
-              YEARLY REVENUE
-            </span>
-            <TrendingUpIcon className="size-[18px] text-emerald-dark" />
-          </div>
-          <strong className="mt-[0.2rem] text-[clamp(1.1rem,3.5vw,1.35rem)] font-extrabold tracking-[-0.025em] text-emerald-dark tabular-nums">
-            {formatRupees(thisYearRevenue)}
-          </strong>
-          <span className="text-[0.72rem] text-text-muted">
-            Academic Session {now.getFullYear()}
-          </span>
-        </div>
-      </div>
-    </div>
+    </section>
   );
 }
 

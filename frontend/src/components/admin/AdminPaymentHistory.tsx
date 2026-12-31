@@ -1,6 +1,6 @@
 import type { Payment, Student } from "../../types";
 import { formatPaymentStatus, formatRupees, formatTimestamp } from "../../utils/format";
-import { ReceiptIcon, CheckCircleIcon, AlertCircleIcon, UserIcon } from "../common/Icons";
+import { CheckCircleIcon, AlertCircleIcon, UserIcon } from "../common/Icons";
 
 export interface AdminPaymentHistoryProps {
   payments: Payment[];
@@ -20,87 +20,123 @@ export function AdminPaymentHistory({
   );
 
   return (
-    <div
-      className="relative w-full animate-card-enter rounded-[20px] border border-card-border bg-card-bg p-7 shadow-card transition-all duration-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[#cbd5e1] hover:shadow-card-hover max-[600px]:rounded-[14px] max-[600px]:px-4 max-[600px]:py-5"
-      role="region"
+    <section
+      className="w-full overflow-hidden rounded-[12px] border border-[#e6e8ea] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
       aria-label="School Audit Log"
     >
-      <div className="mb-5 flex flex-wrap items-center justify-center gap-2 text-center text-[0.82rem] font-extrabold uppercase tracking-[0.05em] text-emerald-dark max-[480px]:mb-4 max-[480px]:text-[0.78rem]">
-        <ReceiptIcon className="size-[18px] shrink-0 text-emerald-primary" />
-        <span>SCHOOL-WIDE TRANSACTION AUDIT LOG</span>
-      </div>
-
-      <div className="thin-scrollbar flex max-h-[240px] flex-col gap-[0.65rem] overflow-y-auto pr-1">
-        {sortedPayments.length === 0 ? (
-          <p className="px-2 py-6 text-center text-[0.85rem] leading-[1.55] text-text-secondary">
-            No payments have been received school-wide yet.
+      <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
+        <div>
+          <h2 className="text-[20px] font-semibold tracking-[-0.015em] text-[#161618]">
+            School-wide transaction audit log
+          </h2>
+          <p className="mt-0.5 text-[16px] text-[#707070]">
+            {sortedPayments.length} transaction{sortedPayments.length === 1 ? "" : "s"} · newest first
           </p>
-        ) : (
-          sortedPayments.map((receipt) => {
-            const student = studentsById.get(receipt.belongsTo);
-            const isSuccess = receipt.status === "SUCCESS";
-
-            return (
-              <div
-                key={receipt.id}
-                className={`flex items-center justify-between gap-3 rounded-[14px] border border-card-border border-l-4 px-[1.15rem] py-[0.85rem] shadow-item transition-all duration-[160ms] ease-in-out hover:border-[#cbd5e1] hover:shadow-item-hover max-[520px]:flex-col max-[520px]:items-start max-[520px]:gap-[0.65rem] ${
-                  isSuccess
-                    ? "border-l-emerald-primary bg-white"
-                    : "border-l-danger-text bg-[#fffafa]"
-                }`}
-              >
-                <div className="flex flex-col items-start gap-[0.2rem]">
-                  <span className="flex flex-wrap items-center gap-[0.4rem] text-[0.9rem] font-bold text-text-primary">
-                    <UserIcon className="size-[15px] shrink-0 text-emerald-dark" />
-                    <span>{student ? student.name : "Student (Archived)"}</span>
-                    {student && (
-                      <span className="ml-[0.4rem] text-[0.72rem] font-extrabold text-emerald-dark">
-                        Class {student.gradeName}
-                      </span>
-                    )}
-                  </span>
-                  <span className="text-[0.76rem] text-text-secondary">
-                    Receipt: {receipt.id} • {formatTimestamp(receipt.dateTime)}
-                  </span>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-[0.65rem] max-[520px]:w-full max-[520px]:justify-between">
-                  <span
-                    className={`text-[0.95rem] font-extrabold tabular-nums ${
-                      isSuccess
-                        ? "text-emerald-dark"
-                        : "text-danger-text line-through opacity-65"
-                    }`}
-                  >
-                    {formatRupees(receipt.amount)}
-                  </span>
-
-                  <span
-                    className={`inline-flex items-center gap-[0.3rem] whitespace-nowrap rounded-full border px-3 py-[0.3rem] text-[0.72rem] font-extrabold uppercase tracking-[0.04em] ${
-                      isSuccess
-                        ? "border-success-border bg-success-bg text-success-text"
-                        : "border-danger-border bg-danger-bg text-danger-text"
-                    }`}
-                  >
-                    {isSuccess ? (
-                      <>
-                        <CheckCircleIcon className="size-[14px] shrink-0" />
-                        <span>Success</span>
-                      </>
-                    ) : (
-                      <>
-                        <AlertCircleIcon className="size-[14px] shrink-0" />
-                        <span>{formatPaymentStatus(receipt.status)}</span>
-                      </>
-                    )}
-                  </span>
-                </div>
-              </div>
-            );
-          })
-        )}
+        </div>
       </div>
-    </div>
+
+      <div className="thin-scrollbar max-h-[420px] overflow-x-auto overflow-y-auto">
+        <table className="w-full min-w-[720px] border-collapse text-left text-[18px]">
+          <thead className="sticky top-0 z-10 bg-[#fafafa]">
+            <tr>
+              <th className="h-12 whitespace-nowrap border-y border-[#f0f0f0] px-4 text-[16px] font-semibold text-[#525252] first:pl-5 last:pr-5">
+                Student
+              </th>
+              <th className="h-12 whitespace-nowrap border-y border-[#f0f0f0] px-4 text-[16px] font-semibold text-[#525252] first:pl-5 last:pr-5">
+                Receipt
+              </th>
+              <th className="h-12 whitespace-nowrap border-y border-[#f0f0f0] px-4 text-[16px] font-semibold text-[#525252] first:pl-5 last:pr-5">
+                Time
+              </th>
+              <th className="h-12 whitespace-nowrap border-y border-[#f0f0f0] px-4 text-right text-[16px] font-semibold text-[#525252] first:pl-5 last:pr-5">
+                Amount
+              </th>
+              <th className="h-12 whitespace-nowrap border-y border-[#f0f0f0] px-4 text-right text-[16px] font-semibold text-[#525252] first:pl-5 last:pr-5">
+                Status
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {sortedPayments.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={5}
+                  className="px-5 py-10 text-center text-[18px] text-[#707070]"
+                >
+                  No payments have been received school-wide yet.
+                </td>
+              </tr>
+            ) : (
+              sortedPayments.map((receipt) => {
+                const student = studentsById.get(receipt.belongsTo);
+                const isSuccess = receipt.status === "SUCCESS";
+
+                return (
+                  <tr
+                    key={receipt.id}
+                    className="h-16 border-b border-[#f0f0f0] transition-colors duration-150 last:border-b-0 hover:bg-[#fcfcfc]"
+                  >
+                    <td className="whitespace-nowrap px-4 py-3 first:pl-5 last:pr-5">
+                      <div className="flex items-center gap-3">
+                        <span className="grid size-9 shrink-0 place-items-center rounded-full border border-[#e6e8ea] bg-[#f5f5f5] text-[#525252]">
+                          <UserIcon className="size-[18px]" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-[18px] font-medium leading-snug text-[#161618]">
+                            {student ? student.name : "Student (Archived)"}
+                          </p>
+                          {student && (
+                            <p className="text-[16px] leading-snug text-[#707070]">
+                              Class {student.gradeName}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 font-mono text-[16.5px] text-[#525252] first:pl-5 last:pr-5">
+                      {receipt.id}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-[16px] text-[#6b6b70] tabular-nums first:pl-5 last:pr-5">
+                      {formatTimestamp(receipt.dateTime)}
+                    </td>
+                    <td
+                      className={`whitespace-nowrap px-4 py-3 text-right text-[18px] font-semibold tabular-nums first:pl-5 last:pr-5 ${
+                        isSuccess
+                          ? "text-[#161618]"
+                          : "text-[#b91c1c] line-through opacity-75"
+                      }`}
+                    >
+                      {formatRupees(receipt.amount)}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right first:pl-5 last:pr-5">
+                      <span
+                        className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-[16px] font-medium ${
+                          isSuccess
+                            ? "border-[#cfe9da] bg-[#f0faf4] text-[#167e4b]"
+                            : "border-[#fbe3e3] bg-[#fbf2f0] text-[#b91c1c]"
+                        }`}
+                      >
+                        {isSuccess ? (
+                          <>
+                            <CheckCircleIcon className="size-4 shrink-0" />
+                            <span>Success</span>
+                          </>
+                        ) : (
+                          <>
+                            <AlertCircleIcon className="size-4 shrink-0" />
+                            <span>{formatPaymentStatus(receipt.status)}</span>
+                          </>
+                        )}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 

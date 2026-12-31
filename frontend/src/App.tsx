@@ -32,6 +32,9 @@ import {
   SchoolIcon,
   WalletIcon,
   ReceiptIcon,
+  ShieldIcon,
+  MenuIcon,
+  XIcon,
 } from "./components/common/Icons";
 
 // Parent Portal Suite
@@ -88,6 +91,7 @@ export function App() {
   // Tabs: overview | students | fees | promotion
   // --------------------------------------------------------------------------
   const [activeAdminTab, setActiveAdminTab] = useState<AdminTab>("overview");
+  const [isAdminMenuOpen, setIsAdminMenuOpen] = useState<boolean>(false);
 
   // WHAT: Stores the parent dashboard section currently visible.
   // WHY: Parents can focus on one task at a time instead of scrolling through every card.
@@ -138,6 +142,8 @@ export function App() {
     useState<Student | null>(null);
   const [isEditStudentRecordModalOpen, setIsEditStudentRecordModalOpen] =
     useState<boolean>(false);
+  const [isAddStudentModalOpen, setIsAddStudentModalOpen] =
+    useState<boolean>(false);
 
   useEffect(() => {
     if (!isLoggedIn) {
@@ -150,7 +156,9 @@ export function App() {
       setIsLoadingSchoolData(true);
       setStudentTargetForEdit(null);
       setIsEditStudentRecordModalOpen(false);
+      setIsAddStudentModalOpen(false);
       setActiveAdminTab("overview");
+      setIsAdminMenuOpen(false);
       setActiveParentTab("home");
       return;
     }
@@ -546,10 +554,271 @@ export function App() {
     paymentsDatabase,
   );
 
+  useEffect(() => {
+    if (!isAdminMenuOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsAdminMenuOpen(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isAdminMenuOpen]);
+
   // ---> THE BOUNCER <---
   // If they don't have a token (isLoggedIn is false), stop everything and show the Login Page
   if (!isLoggedIn) {
     return <LoginPage onLogin={login} sessionMessage={authNotice} />;
+  }
+
+  const adminNavItems: Array<{
+    id: AdminTab;
+    label: string;
+    headingPrimary: string;
+    headingMuted: string;
+    Icon: typeof TrendingUpIcon;
+  }> = [
+    { id: "overview", label: "Overview & Audit", headingPrimary: "Overview", headingMuted: "& Audit", Icon: TrendingUpIcon },
+    { id: "students", label: "Class Roster & Enrollment", headingPrimary: "Class Roster", headingMuted: "& Enrollment", Icon: UsersIcon },
+    { id: "fees", label: "Generate Class Fees", headingPrimary: "Generate Class", headingMuted: "Fees", Icon: CalendarIcon },
+    { id: "promotion", label: "Class Promotion", headingPrimary: "Class", headingMuted: "Promotion", Icon: ArrowRightIcon },
+  ];
+
+  const activeAdminItem =
+    adminNavItems.find((item) => item.id === activeAdminTab) ??
+    adminNavItems[0];
+
+  if (activeUserRole === "admin") {
+    return (
+      <div className="min-h-dvh bg-[#f9f9f9] font-kindstep text-[#161618] lg:p-2.5">
+        {isAdminMenuOpen && (
+          <div
+            className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[1px] lg:hidden"
+            onClick={() => setIsAdminMenuOpen(false)}
+            aria-hidden="true"
+          />
+        )}
+
+        {/* Fixed Left Sidebar (Kindstep shell) */}
+        <aside
+          className={`fixed inset-y-0 left-0 z-50 w-[270px] bg-[#f9f9f9]/85 backdrop-blur-[6px] transition-transform duration-200 ease-out lg:z-20 lg:translate-x-0 lg:bg-transparent lg:backdrop-blur-none ${
+            isAdminMenuOpen
+              ? "translate-x-0 border-r border-[#e6e8ea] shadow-[0_12px_32px_-4px_rgba(0,0,0,0.10)]"
+              : "-translate-x-full"
+          }`}
+          aria-label="Admin Sidebar"
+        >
+          <div className="flex h-full flex-col px-5 pb-5 pt-6">
+            <div className="flex items-center justify-between border-b border-[#e6e8ea] pb-5">
+              <div className="inline-flex items-center gap-2.5">
+                <span className="grid size-8 shrink-0 place-items-center rounded-[8px] bg-[#167e4b] text-white">
+                  <SchoolIcon className="size-[18px]" />
+                </span>
+                <span className="text-[19.84px] font-semibold leading-none tracking-[-0.02em] text-[#161618]">
+                  FeeEase
+                </span>
+              </div>
+              <button
+                type="button"
+                className="grid size-8 cursor-pointer place-items-center rounded-[8px] text-[#525252] transition-colors hover:bg-black/[0.05] hover:text-[#161618] focus-visible:outline-[#161618] lg:hidden"
+                onClick={() => setIsAdminMenuOpen(false)}
+                aria-label="Close navigation menu"
+              >
+                <XIcon className="size-4" />
+              </button>
+            </div>
+
+            <p className="mt-6 text-xs font-medium uppercase tracking-[0.04em] text-[#707070]">
+              Menu
+            </p>
+            <nav className="mt-3 flex flex-col gap-1" aria-label="Admin Sub Navigation">
+              {adminNavItems.map(({ id, label, Icon }) => {
+                const isActive = activeAdminTab === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-current={isActive ? "page" : undefined}
+                    className={`group flex h-9 w-full cursor-pointer items-center gap-2 rounded-[10px] border px-2.5 text-left text-[13.5px] transition-[color,background-color,box-shadow,transform] duration-150 focus-visible:outline-[#167e4b] active:scale-[0.98] ${
+                      isActive
+                        ? "border-[#167e4b]/90 bg-[#167e4b]/90 font-semibold text-white shadow-[0_1px_2px_rgba(0,0,0,0.05)] backdrop-blur-[2px]"
+                        : "border-transparent bg-transparent font-normal text-[#6b6b70] hover:bg-black/[0.03] hover:text-[#161618]"
+                    }`}
+                    onClick={() => {
+                      setActiveAdminTab(id);
+                      setIsAdminMenuOpen(false);
+                    }}
+                  >
+                    <Icon
+                      className={`size-[17px] shrink-0 transition-colors ${
+                        isActive ? "text-white" : "text-[#707070] group-hover:text-[#161618]"
+                      }`}
+                    />
+                    <span className="truncate">{label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="mt-auto">
+              <div className="rounded-[10px] border border-[#e6e8ea] bg-white p-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
+                <div className="flex items-center gap-2.5">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full border border-[#e6e8ea] bg-[#f5f5f5] text-[#161618]">
+                    <ShieldIcon className="size-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold leading-tight text-[#161618]">
+                      Admin Office
+                    </p>
+                    <p className="truncate text-xs text-[#707070]">
+                      Kashmir Academic
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="mt-2.5 inline-flex h-8 w-full cursor-pointer items-center justify-center rounded-[8px] border border-[#e6e8ea] bg-white px-3 text-[13px] font-medium text-[#161618] shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-colors duration-150 hover:bg-[#fafafa] focus-visible:outline-[#161618]"
+                  onClick={logout}
+                >
+                  Sign Out
+                </button>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        {/* Main Floating White Sheet */}
+        <div className="min-h-dvh bg-white lg:ml-[262px] lg:min-h-[calc(100dvh-20px)] lg:rounded-[24px] lg:border lg:border-[#e6e8ea]">
+          <header
+            className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[#e6e8ea] bg-white/85 px-4 backdrop-blur lg:rounded-t-[24px] lg:px-6"
+            role="banner"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <button
+                type="button"
+                className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-[8px] border border-[#e6e8ea] bg-white text-[#161618] shadow-[0_1px_2px_rgba(0,0,0,0.05)] hover:bg-[#fafafa] focus-visible:outline-[#161618] lg:hidden"
+                onClick={() => setIsAdminMenuOpen(true)}
+                aria-label="Open navigation menu"
+              >
+                <MenuIcon className="size-[18px]" />
+              </button>
+              <h1 className="truncate text-[18px] font-semibold leading-tight tracking-[-0.025em] text-[#161618] sm:text-[22px] lg:text-[24px]">
+                {activeAdminItem.headingPrimary}{" "}
+                <span className="text-[#707070]">{activeAdminItem.headingMuted}</span>
+              </h1>
+            </div>
+
+            <button
+              type="button"
+              className="inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#e6e8ea] bg-white px-3 text-[13px] font-medium text-[#161618] shadow-[0_1px_2px_rgba(0,0,0,0.05)] hover:bg-[#fafafa] focus-visible:outline-[#161618] lg:hidden"
+              onClick={logout}
+            >
+              Sign Out
+            </button>
+          </header>
+
+          <main className="px-4 pb-10 pt-5 sm:px-6 lg:px-6">
+            {dataLoadError && (
+              <div
+                className="mb-5 rounded-[10px] border border-[#fbe3e3] bg-[#fbf2f0] px-4 py-3 text-sm font-medium text-[#b91c1c]"
+                role="alert"
+              >
+                <strong>Could not load school records:</strong> {dataLoadError} —
+                check the backend connection and refresh the page.
+              </div>
+            )}
+
+            {isLoadingSchoolData ? (
+              <div
+                className="flex flex-col items-center justify-center gap-3 px-4 py-16 text-[#6b6b70]"
+                role="status"
+                aria-live="polite"
+              >
+                <span
+                  className="size-8 animate-btn-spin rounded-full border-2 border-[#e6e8ea] border-t-[#161618]"
+                  aria-hidden="true"
+                />
+                <p className="text-sm text-[#161618]">Loading school records…</p>
+              </div>
+            ) : (
+              <>
+                {/* TAB 1: Overview & Audit (Kindstep layout) */}
+                {activeAdminTab === "overview" && (
+                  <div className="flex flex-col gap-4">
+                    <AdminCollectionsSummary payments={paymentsDatabase} />
+                    <AdminPaymentHistory
+                      payments={paymentsDatabase}
+                      students={studentsDatabase}
+                    />
+                  </div>
+                )}
+
+                {/* TAB 2: Class Roster & Enrollment (Kindstep layout) */}
+                {activeAdminTab === "students" && (
+                  <AdminClassRoster
+                    students={studentsDatabase}
+                    parents={parentsDatabase}
+                    feeObligations={feeObligationsDatabase}
+                    payments={paymentsDatabase}
+                    selectedGrade={selectedGradeForFilter}
+                    classGrade={gradeArray}
+                    onSelectGrade={setSelectedGradeForFilter}
+                    onEditStudent={handleInitiateStudentEdit}
+                    onDeleteStudent={handleDeleteStudent}
+                    onOpenEnroll={() => setIsAddStudentModalOpen(true)}
+                  />
+                )}
+
+                {/* TAB 3: Batch Generate Class Fees (Kindstep layout) */}
+                {activeAdminTab === "fees" && (
+                  <AdminAssignFeesForm
+                    assignFees={standardTuitionFeeInput}
+                    pickClass={gradeArray}
+                    pickMonth={months}
+                    feeObligations={feeObligationsDatabase}
+                    students={studentsDatabase}
+                    onInputChange={setStandardTuitionFeeInput}
+                    onSubmitFeesForm={handleBatchGenerateClassFees}
+                  />
+                )}
+
+                {/* TAB 4: Annual Class Promotion Tool (Kindstep layout) */}
+                {activeAdminTab === "promotion" && (
+                  <AdminPromoteClass
+                    gradeClass={gradeArray}
+                    gradeStudents={studentsDatabase.filter(
+                      (student) => student.gradeName === selectedGradeForFilter,
+                    )}
+                    selectedGrade={selectedGradeForFilter}
+                    onDropdownChange={setSelectedGradeForFilter}
+                    onPromoteSubmit={handleExecuteAnnualPromotion}
+                  />
+                )}
+              </>
+            )}
+          </main>
+        </div>
+
+        {/* Enroll New Student & Guardian Modal */}
+        <AdminAddStudentForm
+          classGrade={gradeArray}
+          isOpen={isAddStudentModalOpen}
+          onClose={() => setIsAddStudentModalOpen(false)}
+          onAddStudent={async (data) => {
+            await handleEnrollStudentAccount(data);
+            setIsAddStudentModalOpen(false);
+          }}
+          onClassChange={setSelectedGradeForFilter}
+        />
+
+        {/* Global Student & Guardian Record Edit Modal */}
+        <AdminEditStudentModal
+          student={studentTargetForEdit}
+          parent={editStudentGuardian}
+          isOpen={isEditStudentRecordModalOpen}
+          onClose={() => setIsEditStudentRecordModalOpen(false)}
+          onSave={handleSaveStudentProfileChanges}
+        />
+      </div>
+    );
   }
 
   return (
@@ -666,145 +935,9 @@ export function App() {
                 )}
               </div>
             )}
-
-            {/* =================================================================== */}
-            {/* ADMIN PORTAL VIEW WITH SUB-NAVIGATION BAR                           */}
-            {/* =================================================================== */}
-            {activeUserRole === "admin" && (
-              <div>
-                {/* Admin Sub-Navigation Control Bar */}
-                <nav
-                  className="mb-7 flex flex-wrap items-center justify-center gap-2 rounded-[14px] border border-card-border bg-white p-[0.45rem] shadow-card max-[768px]:mb-5 max-[768px]:grid max-[768px]:grid-cols-2 max-[768px]:gap-[0.4rem] max-[768px]:p-[0.4rem] max-[480px]:grid-cols-1"
-                  aria-label="Admin Sub Navigation"
-                >
-                  <button
-                    type="button"
-                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-[0.45rem] whitespace-nowrap rounded-[8px] border-0 px-[1.15rem] py-[0.6rem] font-sans text-[0.82rem] transition-all duration-[160ms] ease-in-out ${
-                      activeAdminTab === "overview"
-                        ? "bg-emerald-gradient font-extrabold text-white shadow-emerald-glow"
-                        : "bg-transparent font-bold text-text-secondary hover:bg-emerald-light hover:text-emerald-dark"
-                    }`}
-                    onClick={() => setActiveAdminTab("overview")}
-                  >
-                    <TrendingUpIcon className="size-4 shrink-0" />
-                    <span>Overview & Audit</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-[0.45rem] whitespace-nowrap rounded-[8px] border-0 px-[1.15rem] py-[0.6rem] font-sans text-[0.82rem] transition-all duration-[160ms] ease-in-out ${
-                      activeAdminTab === "students"
-                        ? "bg-emerald-gradient font-extrabold text-white shadow-emerald-glow"
-                        : "bg-transparent font-bold text-text-secondary hover:bg-emerald-light hover:text-emerald-dark"
-                    }`}
-                    onClick={() => setActiveAdminTab("students")}
-                  >
-                    <UsersIcon className="size-4 shrink-0" />
-                    <span>Class Roster & Enrollment</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-[0.45rem] whitespace-nowrap rounded-[8px] border-0 px-[1.15rem] py-[0.6rem] font-sans text-[0.82rem] transition-all duration-[160ms] ease-in-out ${
-                      activeAdminTab === "fees"
-                        ? "bg-emerald-gradient font-extrabold text-white shadow-emerald-glow"
-                        : "bg-transparent font-bold text-text-secondary hover:bg-emerald-light hover:text-emerald-dark"
-                    }`}
-                    onClick={() => setActiveAdminTab("fees")}
-                  >
-                    <CalendarIcon className="size-4 shrink-0" />
-                    <span>Generate Class Fees</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-[0.45rem] whitespace-nowrap rounded-[8px] border-0 px-[1.15rem] py-[0.6rem] font-sans text-[0.82rem] transition-all duration-[160ms] ease-in-out ${
-                      activeAdminTab === "promotion"
-                        ? "bg-emerald-gradient font-extrabold text-white shadow-emerald-glow"
-                        : "bg-transparent font-bold text-text-secondary hover:bg-emerald-light hover:text-emerald-dark"
-                    }`}
-                    onClick={() => setActiveAdminTab("promotion")}
-                  >
-                    <ArrowRightIcon className="size-4 shrink-0" />
-                    <span>Class Promotion</span>
-                  </button>
-                </nav>
-
-                {/* TAB 1: Collections Overview + Audit History (SIDE BY SIDE) */}
-                {activeAdminTab === "overview" && (
-                  <div className="grid grid-cols-2 items-stretch gap-6 max-[960px]:grid-cols-1 max-[960px]:gap-5">
-                    <AdminCollectionsSummary payments={paymentsDatabase} />
-                    <AdminPaymentHistory
-                      payments={paymentsDatabase}
-                      students={studentsDatabase}
-                    />
-                  </div>
-                )}
-
-                {/* TAB 2: Class Roster & Enrollment (SIDE BY SIDE 50/50 GRID) */}
-                {activeAdminTab === "students" && (
-                  <div className="grid grid-cols-2 items-stretch gap-6 max-[960px]:grid-cols-1 max-[960px]:gap-5">
-                    {/* Left Column: Enrollment Form */}
-                    <AdminAddStudentForm
-                      classGrade={gradeArray}
-                      onAddStudent={handleEnrollStudentAccount}
-                      onClassChange={setSelectedGradeForFilter}
-                    />
-
-                    {/* Right Column: Classroom Student Roster Table */}
-                    <AdminClassRoster
-                      students={studentsDatabase}
-                      parents={parentsDatabase}
-                      feeObligations={feeObligationsDatabase}
-                      payments={paymentsDatabase}
-                      selectedGrade={selectedGradeForFilter}
-                      classGrade={gradeArray}
-                      onSelectGrade={setSelectedGradeForFilter}
-                      onEditStudent={handleInitiateStudentEdit}
-                      onDeleteStudent={handleDeleteStudent}
-                    />
-                  </div>
-                )}
-
-                {/* TAB 3: Batch Generate Class Fees */}
-                {activeAdminTab === "fees" && (
-                  <AdminAssignFeesForm
-                    assignFees={standardTuitionFeeInput}
-                    pickClass={gradeArray}
-                    pickMonth={months}
-                    feeObligations={feeObligationsDatabase}
-                    students={studentsDatabase}
-                    onInputChange={setStandardTuitionFeeInput}
-                    onSubmitFeesForm={handleBatchGenerateClassFees}
-                  />
-                )}
-
-                {/* TAB 4: Annual Class Promotion Tool */}
-                {activeAdminTab === "promotion" && (
-                  <AdminPromoteClass
-                    gradeClass={gradeArray}
-                    gradeStudents={studentsDatabase.filter(
-                      (student) => student.gradeName === selectedGradeForFilter,
-                    )}
-                    selectedGrade={selectedGradeForFilter}
-                    onDropdownChange={setSelectedGradeForFilter}
-                    onPromoteSubmit={handleExecuteAnnualPromotion}
-                  />
-                )}
-              </div>
-            )}
           </>
         )}
       </main>
-
-      {/* Global Student & Guardian Record Edit Modal */}
-      <AdminEditStudentModal
-        student={studentTargetForEdit}
-        parent={editStudentGuardian}
-        isOpen={isEditStudentRecordModalOpen}
-        onClose={() => setIsEditStudentRecordModalOpen(false)}
-        onSave={handleSaveStudentProfileChanges}
-      />
     </div>
   );
 }
