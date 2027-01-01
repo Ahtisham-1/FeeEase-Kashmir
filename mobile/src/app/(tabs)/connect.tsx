@@ -210,32 +210,35 @@ export default function ConnectSchoolScreen() {
           }
         >
           <View style={styles.card}>
-            <Text style={styles.badge}>CONNECTION ERROR</Text>
-            <Text accessibilityRole="header" style={styles.title}>
-              Could Not Check Link Status
-            </Text>
-            {statusMessage ? (
-              <StatusBanner message={statusMessage} variant="success" />
-            ) : null}
-            <StatusBanner message={schoolLoadError} variant="error" />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Retry checking school link status"
-              accessibilityState={{ busy: isRefreshing, disabled: isRefreshing }}
-              disabled={isRefreshing}
-              onPress={() => {
-                void refreshData();
-              }}
-              style={({ pressed }) => [
-                styles.primaryButton,
-                pressed && styles.primaryButtonPressed,
-                isRefreshing && styles.buttonDisabled,
-              ]}
-            >
-              <Text style={styles.primaryButtonText}>
-                {isRefreshing ? "Retrying..." : "Retry"}
+            <View style={styles.cardHeader}>
+              <Text accessibilityRole="header" style={styles.title}>
+                Could Not Check Link Status
               </Text>
-            </Pressable>
+            </View>
+            <View style={styles.cardBody}>
+              {statusMessage ? (
+                <StatusBanner message={statusMessage} variant="success" />
+              ) : null}
+              <StatusBanner message={schoolLoadError} variant="error" />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Retry checking school link status"
+                accessibilityState={{ busy: isRefreshing, disabled: isRefreshing }}
+                disabled={isRefreshing}
+                onPress={() => {
+                  void refreshData();
+                }}
+                style={({ pressed }) => [
+                  styles.primaryButton,
+                  pressed && styles.primaryButtonPressed,
+                  isRefreshing && styles.buttonDisabled,
+                ]}
+              >
+                <Text style={styles.primaryButtonText}>
+                  {isRefreshing ? "Retrying..." : "Retry"}
+                </Text>
+              </Pressable>
+            </View>
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -259,37 +262,46 @@ export default function ConnectSchoolScreen() {
           }
         >
           <View style={styles.card}>
-            <Text style={styles.badge}>SCHOOL CONNECTED</Text>
-            <Text accessibilityRole="header" style={styles.title}>
-              Account Already Linked
-            </Text>
-            <StatusBanner
-              message={`Your parent account is connected to ${students.length} enrolled ${
-                students.length === 1 ? "child" : "children"
-              }.`}
-              variant="success"
-            />
-            <View style={styles.linkedList}>
-              {students.map((child) => (
-                <View key={child.id} style={styles.linkedRow}>
-                  <Text style={styles.linkedName}>{child.name}</Text>
-                  <Text style={styles.linkedGrade}>
-                    Class {child.gradeName}
-                  </Text>
-                </View>
-              ))}
+            <View style={styles.cardHeader}>
+              <Text accessibilityRole="header" style={styles.title}>
+                Account Already Linked
+              </Text>
             </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Go to Home tab"
-              onPress={() => router.navigate("/(tabs)")}
-              style={({ pressed }) => [
-                styles.primaryButton,
-                pressed && styles.primaryButtonPressed,
-              ]}
-            >
-              <Text style={styles.primaryButtonText}>Go to Home</Text>
-            </Pressable>
+            <View style={styles.cardBody}>
+              <StatusBanner
+                message={`Your parent account is connected to ${students.length} enrolled ${
+                  students.length === 1 ? "child" : "children"
+                }.`}
+                variant="success"
+              />
+              <View style={styles.linkedList}>
+                {students.map((child, index) => (
+                  <View
+                    key={child.id}
+                    style={[
+                      styles.linkedRow,
+                      index > 0 && styles.linkedRowDivider,
+                    ]}
+                  >
+                    <Text style={styles.linkedName}>{child.name}</Text>
+                    <Text style={styles.linkedGrade}>
+                      Class {child.gradeName}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Go to Home tab"
+                onPress={() => router.navigate("/(tabs)")}
+                style={({ pressed }) => [
+                  styles.primaryButton,
+                  pressed && styles.primaryButtonPressed,
+                ]}
+              >
+                <Text style={styles.primaryButtonText}>Go to Home</Text>
+              </Pressable>
+            </View>
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -307,178 +319,177 @@ export default function ConnectSchoolScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.card}>
-            <Text style={styles.badge}>CONNECT TO SCHOOL</Text>
-            <Text accessibilityRole="header" style={styles.title}>
-              Verify Your Phone Number
-            </Text>
-            <Text style={styles.subtitle}>
-              Enter the Indian mobile number (+91) registered with your school
-              office to link your children.
-            </Text>
+            <View style={styles.cardHeader}>
+              <Text accessibilityRole="header" style={styles.title}>
+                Verify your phone number
+              </Text>
+              <Text style={styles.subtitle}>
+                Verify your registered phone number to find your school records.
+              </Text>
+            </View>
 
-            {errorMessage ? (
-              <StatusBanner message={errorMessage} variant="error" />
-            ) : null}
+            <View style={styles.cardBody}>
+              {errorMessage ? (
+                <StatusBanner message={errorMessage} variant="error" />
+              ) : null}
 
-            {warningMessage ? (
-              <StatusBanner message={warningMessage} variant="warning" />
-            ) : null}
+              {warningMessage ? (
+                <StatusBanner message={warningMessage} variant="warning" />
+              ) : null}
 
-            {statusMessage ? (
-              <StatusBanner message={statusMessage} variant="success" />
-            ) : null}
+              {statusMessage ? (
+                <StatusBanner message={statusMessage} variant="success" />
+              ) : null}
 
-            {!otpSent ? (
-              <>
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.label}>Registered Phone Number</Text>
-                  <TextInput
-                    style={styles.input}
-                    accessibilityLabel="School-registered mobile number"
-                    value={phoneInput}
-                    onChangeText={(text) =>
-                      setPhoneInput(sanitizePhoneInput(text))
-                    }
-                    placeholder="e.g. 9876543210 or +919876543210"
-                    placeholderTextColor={COLORS.textMuted}
-                    keyboardType="phone-pad"
-                    textContentType="telephoneNumber"
-                    autoComplete="tel"
-                    editable={!isBusy}
-                    returnKeyType="done"
-                    onSubmitEditing={() => {
+              {!otpSent ? (
+                <>
+                  <View style={styles.fieldGroup}>
+                    <Text style={styles.label}>Phone number</Text>
+                    <TextInput
+                      style={styles.input}
+                      accessibilityLabel="School-registered mobile number"
+                      value={phoneInput}
+                      onChangeText={(text) =>
+                        setPhoneInput(sanitizePhoneInput(text))
+                      }
+                      placeholder="Enter your phone number"
+                      placeholderTextColor={COLORS.textMuted}
+                      keyboardType="phone-pad"
+                      textContentType="telephoneNumber"
+                      autoComplete="tel"
+                      editable={!isBusy}
+                      returnKeyType="done"
+                      onSubmitEditing={() => {
+                        void handleSendOtp(phoneInput);
+                      }}
+                    />
+                  </View>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Send SMS verification code"
+                    accessibilityState={{ busy: isBusy, disabled: isBusy }}
+                    disabled={isBusy}
+                    onPress={() => {
                       void handleSendOtp(phoneInput);
                     }}
-                  />
-                  <Text style={styles.helperText}>
-                    Supports 10-digit numbers or +91XXXXXXXXXX format.
-                  </Text>
-                </View>
-
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Send SMS verification code"
-                  accessibilityState={{ busy: isBusy, disabled: isBusy }}
-                  disabled={isBusy}
-                  onPress={() => {
-                    void handleSendOtp(phoneInput);
-                  }}
-                  style={({ pressed }) => [
-                    styles.primaryButton,
-                    pressed && styles.primaryButtonPressed,
-                    isBusy && styles.buttonDisabled,
-                  ]}
-                >
-                  {isBusy ? (
-                    <ActivityIndicator color={COLORS.white} />
-                  ) : (
-                    <Text style={styles.primaryButtonText}>Send OTP</Text>
-                  )}
-                </Pressable>
-              </>
-            ) : (
-              <>
-                <View style={styles.phoneChip}>
-                  <Text style={styles.phoneChipLabel}>PHONE NUMBER</Text>
-                  <Text style={styles.phoneChipValue}>{submittedPhone}</Text>
-                </View>
-
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.label}>6-Digit SMS OTP</Text>
-                  <TextInput
-                    style={styles.otpInput}
-                    accessibilityLabel="6-digit SMS verification code"
-                    value={otpCode}
-                    onChangeText={(text) =>
-                      setOtpCode(sanitizeOtpCodeInput(text))
-                    }
-                    placeholder="123456"
-                    placeholderTextColor={COLORS.textMuted}
-                    keyboardType="number-pad"
-                    maxLength={6}
-                    textContentType="oneTimeCode"
-                    editable={!isBusy}
-                    returnKeyType="done"
-                    onSubmitEditing={() => {
-                      void handleVerifyOtp();
-                    }}
-                  />
-                </View>
-
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Verify SMS verification code"
-                  accessibilityState={{ busy: isBusy, disabled: isBusy }}
-                  disabled={isBusy}
-                  onPress={() => {
-                    void handleVerifyOtp();
-                  }}
-                  style={({ pressed }) => [
-                    styles.primaryButton,
-                    pressed && styles.primaryButtonPressed,
-                    isBusy && styles.buttonDisabled,
-                  ]}
-                >
-                  {isBusy ? (
-                    <ActivityIndicator color={COLORS.white} />
-                  ) : (
-                    <Text style={styles.primaryButtonText}>Verify OTP</Text>
-                  )}
-                </Pressable>
-
-                <Text style={styles.cooldownText}>
-                  {cooldownSeconds > 0
-                    ? `Resend cooldown: ${cooldownSeconds}s (active code expires in 5 min).`
-                    : "Active codes expire after 5 minutes if unused."}
-                </Text>
-
-                <View style={styles.secondaryRow}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Resend SMS verification code"
-                    accessibilityState={{
-                      disabled: isBusy || cooldownSeconds > 0,
-                    }}
-                    hitSlop={8}
-                    disabled={isBusy || cooldownSeconds > 0}
-                    onPress={() => {
-                      void handleSendOtp(submittedPhone);
-                    }}
-                    style={[
-                      styles.secondaryButton,
-                      (isBusy || cooldownSeconds > 0) && styles.buttonDisabled,
+                    style={({ pressed }) => [
+                      styles.primaryButton,
+                      pressed && styles.primaryButtonPressed,
+                      isBusy && styles.buttonDisabled,
                     ]}
                   >
-                    <Text style={styles.secondaryButtonText}>
-                      {cooldownSeconds > 0
-                        ? `Resend (${cooldownSeconds}s)`
-                        : "Resend OTP"}
-                    </Text>
+                    {isBusy ? (
+                      <ActivityIndicator color={COLORS.white} />
+                    ) : (
+                      <Text style={styles.primaryButtonText}>Send OTP</Text>
+                    )}
                   </Pressable>
+                </>
+              ) : (
+                <>
+                  <View style={styles.phoneChip}>
+                    <Text style={styles.phoneChipLabel}>Phone number</Text>
+                    <Text style={styles.phoneChipValue}>{submittedPhone}</Text>
+                  </View>
+
+                  <View style={styles.fieldGroup}>
+                    <Text style={styles.label}>Verification code</Text>
+                    <TextInput
+                      style={styles.otpInput}
+                      accessibilityLabel="6-digit SMS verification code"
+                      value={otpCode}
+                      onChangeText={(text) =>
+                        setOtpCode(sanitizeOtpCodeInput(text))
+                      }
+                      placeholder="Enter 6-digit OTP"
+                      placeholderTextColor={COLORS.textMuted}
+                      keyboardType="number-pad"
+                      maxLength={6}
+                      textContentType="oneTimeCode"
+                      editable={!isBusy}
+                      returnKeyType="done"
+                      onSubmitEditing={() => {
+                        void handleVerifyOtp();
+                      }}
+                    />
+                  </View>
 
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Change phone number"
-                    accessibilityState={{ disabled: isBusy }}
-                    hitSlop={8}
+                    accessibilityLabel="Verify SMS verification code"
+                    accessibilityState={{ busy: isBusy, disabled: isBusy }}
                     disabled={isBusy}
-                    onPress={handleChangePhone}
-                    style={styles.secondaryButton}
+                    onPress={() => {
+                      void handleVerifyOtp();
+                    }}
+                    style={({ pressed }) => [
+                      styles.primaryButton,
+                      pressed && styles.primaryButtonPressed,
+                      isBusy && styles.buttonDisabled,
+                    ]}
                   >
-                    <Text style={styles.secondaryButtonText}>
-                      Change phone number
-                    </Text>
+                    {isBusy ? (
+                      <ActivityIndicator color={COLORS.white} />
+                    ) : (
+                      <Text style={styles.primaryButtonText}>Verify OTP</Text>
+                    )}
                   </Pressable>
-                </View>
-              </>
-            )}
 
-            {__DEV__ ? (
-              <Text style={styles.devHint}>
-                Dev note: With SMS_PROVIDER=console, read the 6-digit OTP from
-                your FastAPI server terminal.
-              </Text>
-            ) : null}
+                  <Text style={styles.cooldownText}>
+                    {cooldownSeconds > 0
+                      ? `Resend cooldown: ${cooldownSeconds}s (active code expires in 5 min).`
+                      : "Active codes expire after 5 minutes if unused."}
+                  </Text>
+
+                  <View style={styles.secondaryRow}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Resend SMS verification code"
+                      accessibilityState={{
+                        disabled: isBusy || cooldownSeconds > 0,
+                      }}
+                      hitSlop={8}
+                      disabled={isBusy || cooldownSeconds > 0}
+                      onPress={() => {
+                        void handleSendOtp(submittedPhone);
+                      }}
+                      style={[
+                        styles.secondaryButton,
+                        (isBusy || cooldownSeconds > 0) && styles.buttonDisabled,
+                      ]}
+                    >
+                      <Text style={styles.secondaryButtonText}>
+                        {cooldownSeconds > 0
+                          ? `Resend (${cooldownSeconds}s)`
+                          : "Resend OTP"}
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Change phone number"
+                      accessibilityState={{ disabled: isBusy }}
+                      hitSlop={8}
+                      disabled={isBusy}
+                      onPress={handleChangePhone}
+                      style={styles.secondaryButton}
+                    >
+                      <Text style={styles.secondaryButtonText}>
+                        Change phone number
+                      </Text>
+                    </Pressable>
+                  </View>
+                </>
+              )}
+
+              {__DEV__ ? (
+                <Text style={styles.devHint}>
+                  Dev note: With SMS_PROVIDER=console, read the 6-digit OTP from
+                  your FastAPI server terminal.
+                </Text>
+              ) : null}
+            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -508,120 +519,113 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    justifyContent: "center",
-    padding: SPACING.xl,
+    padding: SPACING.lg,
+    paddingBottom: SPACING.xl + 16,
   },
   card: {
     backgroundColor: COLORS.cardBg,
     borderColor: COLORS.border,
     borderWidth: 1,
-    borderRadius: RADII.lg,
-    padding: SPACING.xl,
-    gap: SPACING.md,
-  },
-  badge: {
-    alignSelf: "center",
-    backgroundColor: COLORS.emeraldLight,
-    color: COLORS.emeraldDark,
-    borderColor: COLORS.emeraldBorder,
-    borderWidth: 1,
-    borderRadius: RADII.pill,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs,
-    fontSize: 12,
-    fontWeight: "700",
+    borderRadius: RADII.md,
     overflow: "hidden",
   },
+  cardHeader: {
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.divider,
+  },
+  cardBody: {
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.lg,
+    gap: SPACING.lg,
+  },
   title: {
-    fontSize: 22,
-    fontWeight: "800",
-    color: COLORS.textPrimary,
-    textAlign: "center",
-  },
-  subtitle: {
-    fontSize: 14,
-    color: COLORS.textSecondary,
-    textAlign: "center",
-    lineHeight: 20,
-  },
-  fieldGroup: {
-    gap: SPACING.xs + 2,
-  },
-  label: {
-    fontSize: 13,
+    fontSize: 16,
     fontWeight: "600",
     color: COLORS.textPrimary,
+    letterSpacing: -0.2,
+  },
+  subtitle: {
+    marginTop: 2,
+    fontSize: 13,
+    color: COLORS.textMuted,
+    lineHeight: 18,
+  },
+  fieldGroup: {
+    gap: 6,
+  },
+  label: {
+    fontSize: 12,
+    fontWeight: "500",
+    color: COLORS.textLabel,
   },
   input: {
-    minHeight: 48,
+    minHeight: 42,
     backgroundColor: COLORS.inputBg,
     borderColor: COLORS.inputBorder,
     borderWidth: 1,
     borderRadius: RADII.sm,
     paddingHorizontal: SPACING.md,
-    fontSize: 16,
+    fontSize: 14,
     color: COLORS.textPrimary,
-  },
-  helperText: {
-    fontSize: 12,
-    color: COLORS.textMuted,
   },
   phoneChip: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: COLORS.inputBg,
+    backgroundColor: COLORS.surfaceMuted,
     borderColor: COLORS.border,
     borderWidth: 1,
     borderRadius: RADII.sm,
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm + 2,
+    paddingVertical: 10,
   },
   phoneChipLabel: {
-    fontSize: 11,
-    fontWeight: "700",
+    fontSize: 12,
+    fontWeight: "500",
     color: COLORS.textMuted,
   },
   phoneChipValue: {
-    fontSize: 14,
-    fontWeight: "700",
+    fontSize: 13.5,
+    fontWeight: "600",
     color: COLORS.textPrimary,
+    fontVariant: ["tabular-nums"],
   },
   otpInput: {
-    minHeight: 54,
+    minHeight: 46,
     backgroundColor: COLORS.inputBg,
     borderColor: COLORS.inputBorder,
     borderWidth: 1,
     borderRadius: RADII.sm,
     paddingHorizontal: SPACING.md,
-    fontSize: 22,
-    fontWeight: "700",
-    letterSpacing: 6,
+    fontSize: 18,
+    fontWeight: "600",
+    letterSpacing: 5,
     textAlign: "center",
     color: COLORS.textPrimary,
   },
   primaryButton: {
-    minHeight: 48,
-    borderRadius: RADII.md,
+    minHeight: 42,
+    borderRadius: RADII.sm,
     backgroundColor: COLORS.emeraldPrimary,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: SPACING.xs,
   },
   primaryButtonPressed: {
     backgroundColor: COLORS.emeraldDark,
   },
   buttonDisabled: {
-    opacity: 0.55,
+    opacity: 0.5,
   },
   primaryButtonText: {
     color: COLORS.white,
-    fontSize: 16,
-    fontWeight: "700",
+    fontSize: 14,
+    fontWeight: "600",
   },
   cooldownText: {
     fontSize: 12,
-    color: COLORS.textSecondary,
+    color: COLORS.textMuted,
     textAlign: "center",
   },
   secondaryRow: {
@@ -630,50 +634,53 @@ const styles = StyleSheet.create({
   },
   secondaryButton: {
     flex: 1,
-    minHeight: 44,
+    minHeight: 40,
     borderRadius: RADII.sm,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.inputBg,
+    backgroundColor: COLORS.cardBg,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: SPACING.sm,
   },
   secondaryButtonText: {
     fontSize: 13,
-    fontWeight: "700",
+    fontWeight: "500",
     color: COLORS.textPrimary,
     textAlign: "center",
   },
   linkedList: {
-    gap: SPACING.sm,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADII.sm,
+    overflow: "hidden",
   },
   linkedRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: COLORS.inputBg,
-    borderColor: COLORS.border,
-    borderWidth: 1,
-    borderRadius: RADII.sm,
+    backgroundColor: COLORS.surfaceMuted,
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm + 2,
+    paddingVertical: 10,
+  },
+  linkedRowDivider: {
+    borderTopWidth: 1,
+    borderTopColor: COLORS.divider,
   },
   linkedName: {
-    fontSize: 15,
-    fontWeight: "700",
+    fontSize: 14,
+    fontWeight: "500",
     color: COLORS.textPrimary,
   },
   linkedGrade: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: COLORS.emeraldDark,
+    fontSize: 12,
+    fontWeight: "500",
+    color: COLORS.textLabel,
   },
   devHint: {
-    fontSize: 12,
+    fontSize: 11.5,
     color: COLORS.textMuted,
     textAlign: "center",
     lineHeight: 16,
-    marginTop: SPACING.xs,
   },
 });

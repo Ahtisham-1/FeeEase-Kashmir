@@ -10,7 +10,6 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBanner } from "@/src/components/common/StatusBanner";
-import { FeeBreakdownCard } from "@/src/components/parent/FeeBreakdownCard";
 import { StudentSelectorCard } from "@/src/components/parent/StudentSelectorCard";
 import { useSchoolData } from "@/src/context/SchoolDataContext";
 import { COLORS, RADII, SPACING } from "@/src/theme/tokens";
@@ -19,8 +18,6 @@ import { resolveActiveStudent } from "@/src/utils/feeLedgerViewModel";
 export default function HomeScreen() {
   const {
     students,
-    fees,
-    payments,
     selectedStudentId,
     setSelectedStudentId,
     isLoading,
@@ -31,7 +28,7 @@ export default function HomeScreen() {
 
   if (isLoading) {
     return (
-      <SafeAreaView edges={["left", "right", "bottom"]} style={styles.safeArea}>
+      <SafeAreaView edges={["left", "right"]} style={styles.safeArea}>
         <View style={styles.centered}>
           <ActivityIndicator size="large" color={COLORS.emeraldPrimary} />
           <Text style={styles.loadingText}>Loading your school records...</Text>
@@ -43,7 +40,7 @@ export default function HomeScreen() {
   const activeStudent = resolveActiveStudent(students, selectedStudentId);
 
   return (
-    <SafeAreaView edges={["left", "right", "bottom"]} style={styles.safeArea}>
+    <SafeAreaView edges={["left", "right"]} style={styles.safeArea}>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         refreshControl={
@@ -91,19 +88,12 @@ export default function HomeScreen() {
         ) : null}
 
         {activeStudent ? (
-          <>
-            <StudentSelectorCard
-              students={students}
-              selectedStudentId={activeStudent.id}
-              onSelectStudent={setSelectedStudentId}
-              onConnectToSchool={() => router.navigate("/(tabs)/connect")}
-            />
-            <FeeBreakdownCard
-              student={activeStudent}
-              obligations={fees}
-              payments={payments}
-            />
-          </>
+          <StudentSelectorCard
+            students={students}
+            selectedStudentId={activeStudent.id}
+            onSelectStudent={setSelectedStudentId}
+            onConnectToSchool={() => router.navigate("/(tabs)/connect")}
+          />
         ) : null}
       </ScrollView>
     </SafeAreaView>
@@ -124,40 +114,41 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 14,
-    fontWeight: "600",
+    fontWeight: "500",
     color: COLORS.textSecondary,
   },
   scrollContent: {
     flexGrow: 1,
     padding: SPACING.lg,
+    paddingBottom: SPACING.xl + 16,
     gap: SPACING.md,
   },
   card: {
     backgroundColor: COLORS.cardBg,
     borderColor: COLORS.border,
     borderWidth: 1,
-    borderRadius: RADII.lg,
-    padding: SPACING.xl,
+    borderRadius: RADII.md,
+    padding: SPACING.lg,
     gap: SPACING.md,
   },
   retryButton: {
-    minHeight: 44,
+    minHeight: 40,
     borderRadius: RADII.sm,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.inputBg,
+    backgroundColor: COLORS.cardBg,
     alignItems: "center",
     justifyContent: "center",
   },
   retryButtonPressed: {
-    backgroundColor: COLORS.border,
+    backgroundColor: COLORS.surfaceMuted,
   },
   buttonDisabled: {
     opacity: 0.55,
   },
   retryButtonText: {
     color: COLORS.textPrimary,
-    fontSize: 14,
-    fontWeight: "700",
+    fontSize: 13,
+    fontWeight: "500",
   },
 });

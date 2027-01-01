@@ -16,7 +16,6 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBanner } from "@/src/components/common/StatusBanner";
 import { RazorpayCheckoutModal } from "@/src/components/parent/RazorpayCheckoutModal";
-import { StudentSelectorCard } from "@/src/components/parent/StudentSelectorCard";
 import { useAuth } from "@/src/context/AuthContext";
 import { useSchoolData } from "@/src/context/SchoolDataContext";
 import { ApiError } from "@/src/services/apiClient";
@@ -41,7 +40,6 @@ export default function PayFeesScreen() {
     fees,
     payments,
     selectedStudentId,
-    setSelectedStudentId,
     isLoading,
     isRefreshing,
     isProcessingPayment,
@@ -414,80 +412,88 @@ export default function PayFeesScreen() {
 
           {!error && students.length === 0 ? (
             <View style={styles.card}>
-              <Text style={styles.badge}>PAY FEES</Text>
-              <Text accessibilityRole="header" style={styles.title}>
-                No Children Linked
-              </Text>
-              <Text style={styles.subtitle}>
-                Connect to your school first to view and pay student fees.
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Connect to your school"
-                onPress={() => router.navigate("/(tabs)/connect")}
-                style={({ pressed }) => [
-                  styles.primaryButton,
-                  pressed && styles.primaryButtonPressed,
-                ]}
-              >
-                <Text style={styles.primaryButtonText}>
-                  Connect to Your School
+              <View style={styles.cardHeader}>
+                <Text accessibilityRole="header" style={styles.title}>
+                  Submit Fee Payment
                 </Text>
-              </Pressable>
+                <Text style={styles.subtitle}>
+                  Connect to your school first to view and pay student fees.
+                </Text>
+              </View>
+              <View style={styles.cardBody}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Connect to your school"
+                  onPress={() => router.navigate("/(tabs)/connect")}
+                  style={({ pressed }) => [
+                    styles.primaryButton,
+                    pressed && styles.primaryButtonPressed,
+                  ]}
+                >
+                  <Text style={styles.primaryButtonText}>
+                    Connect to Your School
+                  </Text>
+                </Pressable>
+              </View>
             </View>
           ) : null}
 
           {activeStudent ? (
             <>
-              <StudentSelectorCard
-                students={students}
-                selectedStudentId={activeStudent.id}
-                onSelectStudent={setSelectedStudentId}
-                onConnectToSchool={() => router.navigate("/(tabs)/connect")}
-              />
-
               {netBalance === 0 || !selectedObligation ? (
                 <View style={styles.card}>
-                  <Text style={styles.badge}>ALL FEES SETTLED</Text>
-                  {paymentBannerMessage ? (
+                  <View style={styles.cardHeader}>
+                    <Text accessibilityRole="header" style={styles.title}>
+                      Submit Fee Payment
+                    </Text>
+                    <Text style={styles.subtitle}>
+                      {activeStudent.name} · Class {activeStudent.gradeName} · Balance due: {formatRupees(0)}
+                    </Text>
+                  </View>
+                  <View style={styles.cardBody}>
+                    {paymentBannerMessage ? (
+                      <StatusBanner
+                        message={paymentBannerMessage}
+                        variant={error ? "warning" : "success"}
+                      />
+                    ) : null}
                     <StatusBanner
-                      message={paymentBannerMessage}
-                      variant={error ? "warning" : "success"}
+                      message={`All fees for ${activeStudent.name} are fully settled!`}
+                      variant="success"
                     />
-                  ) : null}
-                  <StatusBanner
-                    message={`All fees for ${activeStudent.name} are fully settled!`}
-                    variant="success"
-                  />
-                  {financialSummary.totalAssigned === 0 ? (
-                    <Text style={styles.settledNote}>
-                      No fee obligations have been assigned yet.
-                    </Text>
-                  ) : null}
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="View receipt history"
-                    onPress={() => router.navigate("/(tabs)/history")}
-                    style={({ pressed }) => [
-                      styles.secondaryButton,
-                      pressed && styles.secondaryButtonPressed,
-                    ]}
-                  >
-                    <Text style={styles.secondaryButtonText}>
-                      View Receipt History
-                    </Text>
-                  </Pressable>
+                    {financialSummary.totalAssigned === 0 ? (
+                      <Text style={styles.settledNote}>
+                        No fee obligations have been assigned yet.
+                      </Text>
+                    ) : null}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="View receipt history"
+                      onPress={() => router.navigate("/(tabs)/history")}
+                      style={({ pressed }) => [
+                        styles.secondaryButton,
+                        pressed && styles.secondaryButtonPressed,
+                      ]}
+                    >
+                      <Text style={styles.secondaryButtonText}>
+                        View Receipt History
+                      </Text>
+                    </Pressable>
+                  </View>
                 </View>
               ) : (
                 <View style={styles.card}>
                   <View style={styles.cardHeader}>
-                    <Text style={styles.badge}>PAY WITH RAZORPAY</Text>
-                    <Text style={styles.dueTag}>
-                      Total Pending: {formatRupees(netBalance)}
+                    <Text accessibilityRole="header" style={styles.title}>
+                      Submit Fee Payment
+                    </Text>
+                    <Text style={styles.subtitle}>
+                      {activeStudent.name} · Class {activeStudent.gradeName} · Balance due: {formatRupees(netBalance)}
                     </Text>
                   </View>
 
-                  {!razorpayKeyState.ok ? (
+                  <View style={styles.cardBody}>
+                    {!razorpayKeyState.ok ? (
                     <StatusBanner
                       message={razorpayKeyState.message}
                       variant="warning"
@@ -679,6 +685,7 @@ export default function PayFeesScreen() {
                         : "Proceed to Pay"}
                     </Text>
                   </Pressable>
+                  </View>
                 </View>
               )}
             </>
@@ -822,50 +829,38 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     padding: SPACING.lg,
+    paddingBottom: SPACING.xl + 16,
     gap: SPACING.md,
   },
   card: {
     backgroundColor: COLORS.cardBg,
     borderColor: COLORS.border,
     borderWidth: 1,
-    borderRadius: RADII.lg,
-    padding: SPACING.lg,
-    gap: SPACING.md,
-  },
-  cardHeader: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: SPACING.sm,
-  },
-  badge: {
-    alignSelf: "flex-start",
-    backgroundColor: COLORS.emeraldLight,
-    color: COLORS.emeraldDark,
-    borderColor: COLORS.emeraldBorder,
-    borderWidth: 1,
-    borderRadius: RADII.pill,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs,
-    fontSize: 11,
-    fontWeight: "700",
+    borderRadius: RADII.md,
     overflow: "hidden",
   },
-  dueTag: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: COLORS.dangerText,
+  cardHeader: {
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.divider,
+  },
+  cardBody: {
+    padding: SPACING.lg,
+    gap: SPACING.lg,
   },
   title: {
-    fontSize: 20,
-    fontWeight: "800",
+    fontSize: 16,
+    fontWeight: "600",
     color: COLORS.textPrimary,
+    letterSpacing: -0.2,
   },
   subtitle: {
-    fontSize: 14,
-    color: COLORS.textSecondary,
-    lineHeight: 20,
+    marginTop: 2,
+    fontSize: 12.5,
+    color: COLORS.textMuted,
+    lineHeight: 18,
+    fontVariant: ["tabular-nums"],
   },
   verifyingBox: {
     flexDirection: "row",
@@ -894,10 +889,10 @@ const styles = StyleSheet.create({
   monthPill: {
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.inputBg,
-    borderRadius: RADII.md,
+    backgroundColor: COLORS.cardBg,
+    borderRadius: RADII.sm,
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
+    paddingVertical: 8,
     minWidth: 120,
   },
   monthPillSelected: {
@@ -906,13 +901,14 @@ const styles = StyleSheet.create({
   },
   monthPillTitle: {
     fontSize: 13,
-    fontWeight: "700",
+    fontWeight: "600",
     color: COLORS.textPrimary,
   },
   monthPillDue: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: COLORS.textSecondary,
+    fontSize: 11.5,
+    fontWeight: "500",
+    color: COLORS.textMuted,
+    fontVariant: ["tabular-nums"],
   },
   monthPillTextSelected: {
     color: COLORS.white,
@@ -925,41 +921,42 @@ const styles = StyleSheet.create({
     gap: SPACING.xs,
   },
   label: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: COLORS.textPrimary,
+    fontSize: 12,
+    fontWeight: "500",
+    color: COLORS.textLabel,
   },
   quickFillBtn: {
     paddingVertical: 2,
-    paddingHorizontal: 6,
+    paddingHorizontal: 4,
   },
   quickFillText: {
     fontSize: 12,
-    fontWeight: "700",
-    color: COLORS.emeraldDark,
+    fontWeight: "600",
+    color: COLORS.emeraldPrimary,
   },
   amountInputRow: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: 52,
+    minHeight: 42,
     backgroundColor: COLORS.inputBg,
     borderColor: COLORS.inputBorder,
     borderWidth: 1,
     borderRadius: RADII.sm,
     paddingHorizontal: SPACING.md,
-    gap: SPACING.sm,
+    gap: 6,
   },
   currencyPrefix: {
-    fontSize: 20,
-    fontWeight: "800",
-    color: COLORS.textSecondary,
+    fontSize: 15,
+    fontWeight: "500",
+    color: COLORS.textMuted,
   },
   amountInput: {
     flex: 1,
-    fontSize: 20,
-    fontWeight: "700",
+    fontSize: 15,
+    fontWeight: "500",
     color: COLORS.textPrimary,
-    paddingVertical: SPACING.sm,
+    paddingVertical: 8,
+    fontVariant: ["tabular-nums"],
   },
   previewBox: {
     flexDirection: "row",
@@ -990,63 +987,62 @@ const styles = StyleSheet.create({
     color: COLORS.amberText,
   },
   primaryButton: {
-    minHeight: 48,
-    borderRadius: RADII.md,
+    minHeight: 42,
+    borderRadius: RADII.sm,
     backgroundColor: COLORS.emeraldPrimary,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: SPACING.xs,
   },
   primaryButtonPressed: {
     backgroundColor: COLORS.emeraldDark,
   },
   buttonDisabled: {
-    opacity: 0.55,
+    opacity: 0.5,
   },
   primaryButtonText: {
     color: COLORS.white,
-    fontSize: 16,
-    fontWeight: "700",
+    fontSize: 14,
+    fontWeight: "600",
   },
   secondaryButton: {
-    minHeight: 44,
+    minHeight: 40,
     borderRadius: RADII.sm,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.inputBg,
+    backgroundColor: COLORS.cardBg,
     alignItems: "center",
     justifyContent: "center",
   },
   secondaryButtonPressed: {
-    backgroundColor: COLORS.border,
+    backgroundColor: COLORS.surfaceMuted,
   },
   secondaryButtonText: {
-    fontSize: 14,
-    fontWeight: "700",
+    fontSize: 13,
+    fontWeight: "500",
     color: COLORS.textPrimary,
   },
   retryButton: {
-    minHeight: 44,
+    minHeight: 40,
     borderRadius: RADII.sm,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.inputBg,
+    backgroundColor: COLORS.cardBg,
     alignItems: "center",
     justifyContent: "center",
   },
   retryButtonPressed: {
-    backgroundColor: COLORS.border,
+    backgroundColor: COLORS.surfaceMuted,
   },
   retryButtonText: {
     color: COLORS.textPrimary,
-    fontSize: 14,
-    fontWeight: "700",
+    fontSize: 13,
+    fontWeight: "500",
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.55)",
+    backgroundColor: "rgba(0, 0, 0, 0.35)",
     justifyContent: "center",
-    padding: SPACING.xl,
+    padding: SPACING.lg,
   },
   modalCard: {
     maxHeight: "90%",
@@ -1054,52 +1050,53 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     borderWidth: 1,
     borderRadius: RADII.lg,
-    padding: SPACING.xl,
+    overflow: "hidden",
   },
   modalScrollContent: {
+    padding: SPACING.xl,
     gap: SPACING.md,
   },
   modalTitle: {
-    fontSize: 20,
-    fontWeight: "800",
+    fontSize: 16,
+    fontWeight: "600",
     color: COLORS.textPrimary,
-    textAlign: "center",
+    letterSpacing: -0.2,
   },
   modalSubtitle: {
-    fontSize: 14,
-    color: COLORS.textSecondary,
-    textAlign: "center",
+    fontSize: 12.5,
+    color: COLORS.textMuted,
   },
   confirmBox: {
-    backgroundColor: COLORS.inputBg,
+    backgroundColor: COLORS.surfaceMuted,
     borderColor: COLORS.border,
     borderWidth: 1,
-    borderRadius: RADII.md,
-    padding: SPACING.md,
-    alignItems: "center",
-    gap: SPACING.xs,
+    borderRadius: 10,
+    padding: SPACING.lg,
+    gap: 4,
   },
   confirmStudent: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: COLORS.textSecondary,
-    textAlign: "center",
-  },
-  confirmMonth: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: COLORS.emeraldDark,
-  },
-  confirmAmount: {
-    fontSize: 28,
-    fontWeight: "800",
+    fontSize: 13.5,
+    fontWeight: "600",
     color: COLORS.textPrimary,
   },
-  confirmRemaining: {
+  confirmMonth: {
     fontSize: 12,
-    fontWeight: "700",
-    color: COLORS.emeraldDark,
-    textAlign: "center",
+    fontWeight: "500",
+    color: COLORS.textMuted,
+  },
+  confirmAmount: {
+    marginTop: 4,
+    fontSize: 26,
+    fontWeight: "600",
+    color: COLORS.textPrimary,
+    letterSpacing: -0.5,
+    fontVariant: ["tabular-nums"],
+  },
+  confirmRemaining: {
+    marginTop: 2,
+    fontSize: 12,
+    fontWeight: "500",
+    color: COLORS.emeraldPrimary,
   },
   modalActions: {
     flexDirection: "row",
@@ -1108,23 +1105,23 @@ const styles = StyleSheet.create({
   },
   modalCancelBtn: {
     flex: 1,
-    minHeight: 46,
-    borderRadius: RADII.md,
+    minHeight: 40,
+    borderRadius: RADII.sm,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.inputBg,
+    backgroundColor: COLORS.cardBg,
     alignItems: "center",
     justifyContent: "center",
   },
   modalCancelText: {
-    fontSize: 15,
-    fontWeight: "700",
+    fontSize: 13.5,
+    fontWeight: "500",
     color: COLORS.textPrimary,
   },
   modalConfirmBtn: {
     flex: 1.3,
-    minHeight: 46,
-    borderRadius: RADII.md,
+    minHeight: 40,
+    borderRadius: RADII.sm,
     backgroundColor: COLORS.emeraldPrimary,
     alignItems: "center",
     justifyContent: "center",
@@ -1136,8 +1133,8 @@ const styles = StyleSheet.create({
     gap: SPACING.sm,
   },
   modalConfirmText: {
-    fontSize: 15,
-    fontWeight: "700",
+    fontSize: 13.5,
+    fontWeight: "600",
     color: COLORS.white,
   },
   settledNote: {

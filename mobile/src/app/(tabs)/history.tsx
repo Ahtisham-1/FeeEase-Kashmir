@@ -11,7 +11,6 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBanner } from "@/src/components/common/StatusBanner";
-import { StudentSelectorCard } from "@/src/components/parent/StudentSelectorCard";
 import { useSchoolData } from "@/src/context/SchoolDataContext";
 import { COLORS, RADII, SPACING } from "@/src/theme/tokens";
 import { resolveActiveStudent } from "@/src/utils/feeLedgerViewModel";
@@ -72,7 +71,6 @@ export default function ReceiptHistoryScreen() {
     students,
     payments,
     selectedStudentId,
-    setSelectedStudentId,
     isLoading,
     isRefreshing,
     error,
@@ -141,62 +139,54 @@ export default function ReceiptHistoryScreen() {
 
         {!error && students.length === 0 ? (
           <View style={styles.card}>
-            <Text style={styles.badge}>RECEIPT HISTORY</Text>
-            <Text accessibilityRole="header" style={styles.title}>
-              No Children Linked
-            </Text>
-            <Text style={styles.subtitle}>
-              Connect to your school first to view payment receipts.
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Connect to your school"
-              onPress={() => router.navigate("/(tabs)/connect")}
-              style={({ pressed }) => [
-                styles.primaryButton,
-                pressed && styles.primaryButtonPressed,
-              ]}
-            >
-              <Text style={styles.primaryButtonText}>
-                Connect to Your School
+            <View style={styles.cardHeader}>
+              <Text accessibilityRole="header" style={styles.title}>
+                Payment history & receipts
               </Text>
-            </Pressable>
+              <Text style={styles.subtitle}>
+                Connect to your school first to view payment receipts.
+              </Text>
+            </View>
+            <View style={styles.cardBody}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Connect to your school"
+                onPress={() => router.navigate("/(tabs)/connect")}
+                style={({ pressed }) => [
+                  styles.primaryButton,
+                  pressed && styles.primaryButtonPressed,
+                ]}
+              >
+                <Text style={styles.primaryButtonText}>
+                  Connect to Your School
+                </Text>
+              </Pressable>
+            </View>
           </View>
         ) : null}
 
         {activeStudent ? (
-          <>
-            <StudentSelectorCard
-              students={students}
-              selectedStudentId={activeStudent.id}
-              onSelectStudent={setSelectedStudentId}
-              onConnectToSchool={() => router.navigate("/(tabs)/connect")}
-            />
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text accessibilityRole="header" style={styles.title}>
+                Payment history & receipts
+              </Text>
+              <Text style={styles.subtitle}>
+                {receipts.length}{" "}
+                {receipts.length === 1 ? "transaction" : "transactions"} · newest first
+              </Text>
+            </View>
 
-            <View style={styles.card}>
-              <View style={styles.headerRow}>
-                <Text style={styles.badge}>PAYMENT RECEIPTS</Text>
-                <Text style={styles.countTag}>
-                  {receipts.length}{" "}
-                  {receipts.length === 1 ? "receipt" : "receipts"}
-                </Text>
-              </View>
+            {receipts.length === 0 ? (
+              <Text style={styles.emptyText}>
+                No transaction records found for this student.
+              </Text>
+            ) : (
+              <View style={styles.list}>
+                {receipts.map((receipt, index) => {
+                  const toneStyles = RECEIPT_TONE_STYLES[receipt.tone];
 
-              {receipts.length === 0 ? (
-                <View style={styles.emptyBox}>
-                  <Text accessibilityRole="header" style={styles.emptyTitle}>
-                    No Receipts Yet
-                  </Text>
-                  <Text style={styles.emptyText}>
-                    No payment receipts yet for this student.
-                  </Text>
-                </View>
-              ) : (
-                <View style={styles.list}>
-                  {receipts.map((receipt, index) => {
-                    const toneStyles = RECEIPT_TONE_STYLES[receipt.tone];
-
-                    return (
+                  return (
                     <View
                       key={receipt.id}
                       accessible
@@ -240,12 +230,11 @@ export default function ReceiptHistoryScreen() {
                         </Text>
                       ) : null}
                     </View>
-                    );
-                  })}
-                </View>
-              )}
-            </View>
-          </>
+                  );
+                })}
+              </View>
+            )}
+          </View>
         ) : null}
       </ScrollView>
     </SafeAreaView>
@@ -272,58 +261,43 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     padding: SPACING.lg,
+    paddingBottom: SPACING.xl + 16,
     gap: SPACING.md,
   },
   card: {
     backgroundColor: COLORS.cardBg,
     borderColor: COLORS.border,
     borderWidth: 1,
-    borderRadius: RADII.lg,
+    borderRadius: RADII.md,
+    overflow: "hidden",
+  },
+  cardHeader: {
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.divider,
+  },
+  cardBody: {
     padding: SPACING.lg,
     gap: SPACING.md,
   },
-  headerRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: SPACING.sm,
-  },
-  badge: {
-    alignSelf: "flex-start",
-    backgroundColor: COLORS.emeraldLight,
-    color: COLORS.emeraldDark,
-    borderColor: COLORS.emeraldBorder,
-    borderWidth: 1,
-    borderRadius: RADII.pill,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs,
-    fontSize: 11,
-    fontWeight: "700",
-    overflow: "hidden",
-  },
-  countTag: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: COLORS.textSecondary,
-  },
   title: {
-    fontSize: 20,
-    fontWeight: "800",
+    fontSize: 15,
+    fontWeight: "600",
     color: COLORS.textPrimary,
+    letterSpacing: -0.2,
   },
   subtitle: {
-    fontSize: 14,
-    color: COLORS.textSecondary,
-    lineHeight: 20,
+    marginTop: 2,
+    fontSize: 12,
+    color: COLORS.textMuted,
   },
   primaryButton: {
-    minHeight: 48,
-    borderRadius: RADII.md,
+    minHeight: 42,
+    borderRadius: RADII.sm,
     backgroundColor: COLORS.emeraldPrimary,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: SPACING.xs,
   },
   primaryButtonPressed: {
     backgroundColor: COLORS.emeraldDark,
@@ -333,50 +307,35 @@ const styles = StyleSheet.create({
   },
   primaryButtonText: {
     color: COLORS.white,
-    fontSize: 16,
-    fontWeight: "700",
+    fontSize: 14,
+    fontWeight: "600",
   },
   retryButton: {
-    minHeight: 44,
+    minHeight: 40,
     borderRadius: RADII.sm,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.inputBg,
+    backgroundColor: COLORS.cardBg,
     alignItems: "center",
     justifyContent: "center",
   },
   retryButtonPressed: {
-    backgroundColor: COLORS.border,
+    backgroundColor: COLORS.surfaceMuted,
   },
   retryButtonText: {
     color: COLORS.textPrimary,
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  emptyBox: {
-    backgroundColor: COLORS.inputBg,
-    borderColor: COLORS.border,
-    borderWidth: 1,
-    borderRadius: RADII.md,
-    padding: SPACING.lg,
-    alignItems: "center",
-    gap: SPACING.xs + 2,
-  },
-  emptyTitle: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: COLORS.textPrimary,
+    fontSize: 13,
+    fontWeight: "500",
   },
   emptyText: {
-    fontSize: 13,
-    color: COLORS.textSecondary,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.xl + 8,
+    fontSize: 13.5,
+    color: COLORS.textMuted,
     textAlign: "center",
   },
   list: {
-    marginHorizontal: -SPACING.lg,
-    marginBottom: -SPACING.lg,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.divider,
+    backgroundColor: COLORS.cardBg,
   },
   receiptCard: {
     paddingHorizontal: SPACING.lg,

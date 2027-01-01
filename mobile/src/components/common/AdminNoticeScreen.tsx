@@ -49,42 +49,43 @@ export function AdminNoticeScreen() {
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.card}>
-          <Text style={styles.badge}>SCHOOL ADMIN ACCOUNT</Text>
-          <Text accessibilityRole="header" style={styles.title}>
-            Use the Desktop Web Portal
-          </Text>
-          {userEmail ? <Text style={styles.email}>{userEmail}</Text> : null}
-          <Text style={styles.body}>
-            This mobile app is for Parents only. Please use the FeeEase web
-            portal on a desktop browser for Admin tasks.
-          </Text>
+          <View style={styles.cardHeader}>
+            <Text accessibilityRole="header" style={styles.title}>
+              Use the Desktop Web Portal
+            </Text>
+            {userEmail ? <Text style={styles.email}>{userEmail}</Text> : null}
+          </View>
+          <View style={styles.cardBody}>
+            <Text style={styles.body}>
+              This mobile app is for Parents only. Please use the FeeEase web
+              portal on a desktop browser for Admin tasks.
+            </Text>
 
-          {errorMessage ? (
-            <View style={styles.bannerWrap}>
+            {errorMessage ? (
               <StatusBanner message={errorMessage} variant="error" />
-            </View>
-          ) : null}
+            ) : null}
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Sign out"
-            accessibilityState={{ busy: isSigningOut, disabled: isSigningOut }}
-            disabled={isSigningOut}
-            onPress={() => {
-              void handleSignOut();
-            }}
-            style={({ pressed }) => [
-              styles.button,
-              pressed && styles.buttonPressed,
-              isSigningOut && styles.buttonDisabled,
-            ]}
-          >
-            {isSigningOut ? (
-              <ActivityIndicator color={COLORS.white} />
-            ) : (
-              <Text style={styles.buttonText}>Sign Out</Text>
-            )}
-          </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Sign out"
+              accessibilityState={{ busy: isSigningOut, disabled: isSigningOut }}
+              disabled={isSigningOut}
+              onPress={() => {
+                void handleSignOut();
+              }}
+              style={({ pressed }) => [
+                styles.button,
+                pressed && styles.buttonPressed,
+                isSigningOut && styles.buttonDisabled,
+              ]}
+            >
+              {isSigningOut ? (
+                <ActivityIndicator color={COLORS.white} />
+              ) : (
+                <Text style={styles.buttonText}>Sign Out</Text>
+              )}
+            </Pressable>
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -105,61 +106,54 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.cardBg,
     borderColor: COLORS.border,
     borderWidth: 1,
-    borderRadius: RADII.lg,
-    padding: SPACING.xl,
-    alignItems: "center",
-    gap: SPACING.md,
-  },
-  badge: {
-    backgroundColor: COLORS.amberLight,
-    color: COLORS.amberText,
-    borderColor: COLORS.amberBorder,
-    borderWidth: 1,
-    borderRadius: RADII.pill,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs,
-    fontSize: 12,
-    fontWeight: "700",
+    borderRadius: RADII.md,
     overflow: "hidden",
   },
+  cardHeader: {
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.divider,
+  },
+  cardBody: {
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: 20,
+    gap: SPACING.lg,
+  },
   title: {
-    fontSize: 22,
-    fontWeight: "800",
+    fontSize: 18,
+    fontWeight: "600",
     color: COLORS.textPrimary,
-    textAlign: "center",
+    letterSpacing: -0.3,
   },
   email: {
+    marginTop: 4,
     fontSize: 13,
-    fontWeight: "600",
-    color: COLORS.emeraldDark,
+    fontWeight: "500",
+    color: COLORS.textMuted,
   },
   body: {
-    fontSize: 15,
-    lineHeight: 22,
+    fontSize: 14,
+    lineHeight: 20,
     color: COLORS.textSecondary,
-    textAlign: "center",
-  },
-  bannerWrap: {
-    width: "100%",
   },
   button: {
     width: "100%",
-    minHeight: 48,
-    borderRadius: RADII.md,
+    minHeight: 42,
+    borderRadius: RADII.sm,
     backgroundColor: COLORS.emeraldPrimary,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: SPACING.xs,
   },
   buttonPressed: {
     backgroundColor: COLORS.emeraldDark,
   },
   buttonDisabled: {
-    opacity: 0.65,
+    opacity: 0.55,
   },
   buttonText: {
     color: COLORS.white,
-    fontSize: 16,
-    fontWeight: "700",
+    fontSize: 14,
+    fontWeight: "600",
   },
 });
