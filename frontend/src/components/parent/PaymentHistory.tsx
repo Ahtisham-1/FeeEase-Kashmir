@@ -1,6 +1,6 @@
 import type { Payment } from "../../types";
 import { formatPaymentStatus, formatRupees, formatTimestamp } from "../../utils/format";
-import { ReceiptIcon, CheckCircleIcon, AlertCircleIcon } from "../common/Icons";
+import { CheckCircleIcon, AlertCircleIcon } from "../common/Icons";
 
 export interface PaymentHistoryProps {
   payments: Payment[];
@@ -13,89 +13,112 @@ export function PaymentHistory({ payments }: PaymentHistoryProps) {
   );
 
   return (
-    <div
-      className="relative flex min-h-[380px] w-full animate-card-enter flex-col rounded-[20px] border border-card-border bg-card-bg p-7 shadow-card transition-all duration-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[#cbd5e1] hover:shadow-card-hover max-[960px]:min-h-0 max-[600px]:rounded-[14px] max-[600px]:px-4 max-[600px]:py-5"
+    <section
+      className="w-full overflow-hidden rounded-[12px] border border-[#e6e8ea] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
       role="region"
       aria-label="Transaction Receipts"
     >
-      <div className="mb-5 flex flex-wrap items-center justify-center gap-2 text-center text-[0.82rem] font-extrabold uppercase tracking-[0.05em] text-emerald-dark max-[480px]:mb-4 max-[480px]:text-[0.78rem]">
-        <ReceiptIcon className="size-[18px] shrink-0 text-emerald-primary" />
-        <span>PAYMENT HISTORY & RECEIPTS</span>
-      </div>
-
-      <div className="thin-scrollbar flex max-h-[240px] flex-col gap-[0.65rem] overflow-y-auto pr-1">
-        {sortedPayments.length === 0 ? (
-          <p className="px-2 py-6 text-center text-[0.85rem] leading-[1.55] text-text-secondary">
-            No transaction records found for this student.
+      <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
+        <div>
+          <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-[#161618]">
+            Payment history & receipts
+          </h2>
+          <p className="mt-0.5 text-[13px] text-[#707070]">
+            {sortedPayments.length} transaction{sortedPayments.length === 1 ? "" : "s"} · newest first
           </p>
-        ) : (
-          sortedPayments.map((receipt) => {
-            const isSuccess = receipt.status === "SUCCESS";
-
-            return (
-              <div
-                key={receipt.id}
-                className={`flex items-center justify-between gap-3 rounded-[14px] border border-card-border border-l-4 px-[1.15rem] py-[0.85rem] shadow-item transition-all duration-[160ms] ease-in-out hover:border-[#cbd5e1] hover:shadow-item-hover max-[520px]:flex-col max-[520px]:items-start max-[520px]:gap-[0.65rem] ${
-                  isSuccess
-                    ? "border-l-emerald-primary bg-white"
-                    : "border-l-danger-text bg-[#fffafa]"
-                }`}
-              >
-                <div className="flex flex-col items-start gap-[0.2rem]">
-                  <span className="flex flex-wrap items-center gap-[0.4rem] text-[0.9rem] font-bold text-text-primary">
-                    <ReceiptIcon className="size-[15px] shrink-0 text-emerald-dark" />
-                    <span>Receipt: {receipt.id}</span>
-                  </span>
-                  <span className="text-[0.76rem] text-text-secondary">
-                    {formatTimestamp(receipt.dateTime)}
-                  </span>
-
-                  {!isSuccess && (
-                    <span className="text-[0.72rem] font-semibold text-danger-text">
-                      {receipt.status === "FAILED"
-                        ? "Declined by issuing bank • Balance not deducted"
-                        : `${formatPaymentStatus(receipt.status)} • Not counted toward fee balance`}
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex shrink-0 items-center gap-[0.65rem] max-[520px]:w-full max-[520px]:justify-between">
-                  <span
-                    className={`text-[0.95rem] font-extrabold tabular-nums ${
-                      isSuccess
-                        ? "text-emerald-dark"
-                        : "text-danger-text line-through opacity-65"
-                    }`}
-                  >
-                    {formatRupees(receipt.amount)}
-                  </span>
-
-                  <span
-                    className={`inline-flex items-center gap-[0.3rem] whitespace-nowrap rounded-full border px-3 py-[0.3rem] text-[0.72rem] font-extrabold uppercase tracking-[0.04em] ${
-                      isSuccess
-                        ? "border-success-border bg-success-bg text-success-text"
-                        : "border-danger-border bg-danger-bg text-danger-text"
-                    }`}
-                  >
-                    {isSuccess ? (
-                      <>
-                        <CheckCircleIcon className="size-[14px] shrink-0" />
-                        <span>Success</span>
-                      </>
-                    ) : (
-                      <>
-                        <AlertCircleIcon className="size-[14px] shrink-0" />
-                        <span>{formatPaymentStatus(receipt.status)}</span>
-                      </>
-                    )}
-                  </span>
-                </div>
-              </div>
-            );
-          })
-        )}
+        </div>
       </div>
-    </div>
+
+      <div className="thin-scrollbar max-h-[420px] overflow-x-auto overflow-y-auto">
+        <table className="w-full min-w-[540px] border-collapse text-left text-sm">
+          <thead className="sticky top-0 z-10 bg-[#fafafa]">
+            <tr>
+              <th className="h-10 whitespace-nowrap border-y border-[#f0f0f0] px-4 text-[13px] font-semibold text-[#525252] first:pl-5 last:pr-5">
+                Receipt
+              </th>
+              <th className="h-10 whitespace-nowrap border-y border-[#f0f0f0] px-4 text-[13px] font-semibold text-[#525252] first:pl-5 last:pr-5">
+                Time
+              </th>
+              <th className="h-10 whitespace-nowrap border-y border-[#f0f0f0] px-4 text-right text-[13px] font-semibold text-[#525252] first:pl-5 last:pr-5">
+                Amount
+              </th>
+              <th className="h-10 whitespace-nowrap border-y border-[#f0f0f0] px-4 text-right text-[13px] font-semibold text-[#525252] first:pl-5 last:pr-5">
+                Status
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {sortedPayments.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={4}
+                  className="px-5 py-10 text-center text-sm text-[#707070]"
+                >
+                  No transaction records found for this student.
+                </td>
+              </tr>
+            ) : (
+              sortedPayments.map((receipt) => {
+                const isSuccess = receipt.status === "SUCCESS";
+
+                return (
+                  <tr
+                    key={receipt.id}
+                    className="border-b border-[#f0f0f0] transition-colors duration-150 last:border-b-0 hover:bg-[#fcfcfc]"
+                  >
+                    <td className="px-4 py-3 first:pl-5 last:pr-5">
+                      <p className="font-mono text-[13.5px] font-medium text-[#161618]">
+                        {receipt.id}
+                      </p>
+                      {!isSuccess && (
+                        <p className="mt-0.5 text-xs font-medium text-[#b91c1c]">
+                          {receipt.status === "FAILED"
+                            ? "Declined by issuing bank · Balance not deducted"
+                            : `${formatPaymentStatus(receipt.status)} · Not counted toward fee balance`}
+                        </p>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-[13px] text-[#6b6b70] tabular-nums first:pl-5 last:pr-5">
+                      {formatTimestamp(receipt.dateTime)}
+                    </td>
+                    <td
+                      className={`whitespace-nowrap px-4 py-3 text-right text-sm font-semibold tabular-nums first:pl-5 last:pr-5 ${
+                        isSuccess
+                          ? "text-[#161618]"
+                          : "text-[#b91c1c] line-through opacity-75"
+                      }`}
+                    >
+                      {formatRupees(receipt.amount)}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right first:pl-5 last:pr-5">
+                      <span
+                        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                          isSuccess
+                            ? "border-[#cfe9da] bg-[#f0faf4] text-[#167e4b]"
+                            : "border-[#fbe3e3] bg-[#fbf2f0] text-[#b91c1c]"
+                        }`}
+                      >
+                        {isSuccess ? (
+                          <>
+                            <CheckCircleIcon className="size-3.5 shrink-0" />
+                            <span>Success</span>
+                          </>
+                        ) : (
+                          <>
+                            <AlertCircleIcon className="size-3.5 shrink-0" />
+                            <span>{formatPaymentStatus(receipt.status)}</span>
+                          </>
+                        )}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 

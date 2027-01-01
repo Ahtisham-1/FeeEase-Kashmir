@@ -49,33 +49,32 @@ export default function ConnectToSchool() {
 
   return (
     <section
-      className="relative min-h-[230px] w-full animate-card-enter rounded-[20px] border border-card-border bg-card-bg p-7 shadow-card transition-all duration-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[#cbd5e1] hover:shadow-card-hover max-[600px]:rounded-[14px] max-[600px]:px-4 max-[600px]:py-5"
+      className="w-full max-w-[560px] overflow-hidden rounded-[12px] border border-[#e6e8ea] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
       aria-label="Connect to school"
     >
-      <div className="mb-[0.9rem] flex flex-wrap items-center gap-2 text-[0.82rem] font-extrabold uppercase tracking-[0.05em] text-emerald-dark max-[480px]:text-[0.78rem]">
-        <SchoolIcon className="size-[18px] shrink-0 text-emerald-primary" />
-        <span>CONNECT TO YOUR SCHOOL</span>
+      <div className="flex items-start gap-2.5 border-b border-[#f0f0f0] px-5 py-4">
+        <SchoolIcon className="mt-0.5 size-4 shrink-0 text-[#525252]" />
+        <div>
+          <h2 className="text-[16px] font-semibold leading-tight tracking-[-0.015em] text-[#161618]">
+            Verify your phone number
+          </h2>
+          <p className="mt-0.5 text-[13px] text-[#707070]">
+            Verify your registered phone number to find your school records.
+          </p>
+        </div>
       </div>
 
-      <h2 className="mb-[0.35rem] text-[1.35rem] leading-[1.25] text-text-primary">
-        Verify your phone number
-      </h2>
-
-      <p className="mb-5 text-[0.9rem] text-text-secondary">
-        Verify your registered phone number to find your school records.
-      </p>
-
       <form
-        className="flex flex-col gap-[0.9rem]"
+        className="flex flex-col gap-4 px-5 py-5"
         onSubmit={(event) => {
           event.preventDefault();
           handleSendOtp();
         }}
       >
-        <div>
+        <div className="flex flex-col gap-1.5">
           <label
             htmlFor="parent-phone"
-            className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary"
+            className="text-xs font-medium text-[#525252]"
           >
             Phone number
           </label>
@@ -87,7 +86,7 @@ export default function ConnectToSchool() {
             value={phone}
             onChange={(event) => setPhone(event.target.value)}
             placeholder="Enter your registered phone number"
-            className="min-h-[44px] w-full rounded-[14px] border border-input-border bg-input-bg px-4 py-3 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
+            className="h-10 w-full rounded-[8px] border border-[#e6e8ea] bg-white px-3 text-sm font-normal text-[#161618] placeholder:text-[#707070] shadow-[0_1px_2px_rgba(0,0,0,0.03)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-[#161618] focus:ring-2 focus:ring-[#161618]/10"
             required
           />
         </div>
@@ -95,16 +94,16 @@ export default function ConnectToSchool() {
         {!otpSent ? (
           <button
             type="submit"
-            className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-[14px] border-0 bg-emerald-gradient px-[1.35rem] py-3 font-sans text-[0.9rem] font-extrabold text-white shadow-emerald-glow transition-all duration-[160ms] ease-in-out hover:-translate-y-px hover:shadow-emerald-glow-hover hover:brightness-105 active:translate-y-px active:brightness-[0.96]"
+            className="inline-flex h-10 w-full cursor-pointer items-center justify-center rounded-[8px] border border-[#167e4b] bg-[#167e4b] px-4 text-sm font-medium text-white shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-colors duration-150 hover:border-[#12693e] hover:bg-[#12693e] focus-visible:outline-[#167e4b]"
           >
             Send OTP
           </button>
         ) : (
           <>
-            <div>
+            <div className="flex flex-col gap-1.5">
               <label
                 htmlFor="parent-otp"
-                className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary"
+                className="text-xs font-medium text-[#525252]"
               >
                 Verification code
               </label>
@@ -120,35 +119,41 @@ export default function ConnectToSchool() {
                 }
                 placeholder="Enter 6-digit OTP"
                 maxLength={6}
-                className="min-h-[44px] w-full rounded-[14px] border border-input-border bg-input-bg px-4 py-3 font-sans text-[16px] font-extrabold tracking-[0.18em] text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
+                className="h-11 w-full rounded-[8px] border border-[#e6e8ea] bg-white pl-[calc(0.75rem+0.28em)] pr-3 text-center font-mono text-[18px] font-semibold tracking-[0.28em] text-[#161618] placeholder:pl-0 placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:tracking-normal placeholder:text-[#707070] shadow-[0_1px_2px_rgba(0,0,0,0.03)] tabular-nums outline-none transition-[border-color,box-shadow] duration-150 focus:border-[#161618] focus:ring-2 focus:ring-[#161618]/10"
                 required
               />
             </div>
 
-            <button
-              type="button"
-              onClick={handleVerifyOtp}
-              className="inline-flex min-h-[44px] cursor-pointer self-start items-center justify-center gap-2 rounded-[14px] border-0 bg-emerald-gradient px-[1.35rem] py-3 font-sans text-[0.9rem] font-extrabold text-white shadow-emerald-glow transition-all duration-[160ms] ease-in-out hover:-translate-y-px hover:shadow-emerald-glow-hover hover:brightness-105 active:translate-y-px active:brightness-[0.96]"
-            >
-              Verify OTP
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleVerifyOtp}
+                className="inline-flex h-10 cursor-pointer items-center justify-center rounded-[8px] border border-[#167e4b] bg-[#167e4b] px-4 text-sm font-medium text-white shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-colors duration-150 hover:border-[#12693e] hover:bg-[#12693e] focus-visible:outline-[#167e4b]"
+              >
+                Verify OTP
+              </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setOtpSent(false);
-                setOtp("");
-                setMessage("");
-              }}
-              className="inline-flex min-h-[40px] cursor-pointer self-start items-center justify-center gap-2 rounded-[14px] border border-input-border bg-transparent px-4 py-[0.55rem] font-sans text-[0.9rem] font-extrabold text-emerald-dark shadow-none transition-all duration-[160ms] ease-in-out hover:bg-emerald-light hover:text-emerald-deeper"
-            >
-              Change phone number
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOtpSent(false);
+                  setOtp("");
+                  setMessage("");
+                }}
+                className="inline-flex h-10 cursor-pointer items-center justify-center rounded-[8px] border border-[#e6e8ea] bg-white px-4 text-sm font-medium text-[#161618] shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-colors duration-150 hover:bg-[#fafafa] focus-visible:outline-[#161618]"
+              >
+                Change phone number
+              </button>
+            </div>
           </>
         )}
 
         {message && (
-          <p className="text-[0.85rem] text-text-secondary" role="status" aria-live="polite">
+          <p
+            className="rounded-[8px] border border-[#e6e8ea] bg-[#fafafa] px-3.5 py-2.5 text-[13px] text-[#525252]"
+            role="status"
+            aria-live="polite"
+          >
             {message}
           </p>
         )}

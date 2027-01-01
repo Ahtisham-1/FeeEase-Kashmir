@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { Student } from "../../types";
 import { useModalBehavior } from "../../hooks/useModalBehavior";
-import { WalletIcon, XIcon, ShieldIcon, CheckIcon } from "../common/Icons";
+import { formatRupees } from "../../utils/format";
+import { WalletIcon, XIcon, ShieldIcon, CheckIcon, CheckCircleIcon } from "../common/Icons";
 
 export interface PayFeesFormProps {
   student: Student | undefined;
@@ -91,32 +92,41 @@ export function PayFeesForm({
   const isFormDisabled = !student || netPendingBalance <= 0;
 
   return (
-    <div
-      className="relative flex min-h-[230px] w-full animate-card-enter flex-col justify-start rounded-[20px] border border-card-border bg-card-bg p-7 shadow-card transition-all duration-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[#cbd5e1] hover:shadow-card-hover max-[960px]:min-h-0 max-[600px]:rounded-[14px] max-[600px]:px-4 max-[600px]:py-5"
+    <section
+      className="w-full max-w-[560px] overflow-hidden rounded-[12px] border border-[#e6e8ea] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
       role="region"
       aria-label="Fee Payment Form"
     >
-      <div className="mb-5 flex flex-wrap items-center justify-center gap-2 text-center text-[0.82rem] font-extrabold uppercase tracking-[0.05em] text-emerald-dark max-[480px]:mb-4 max-[480px]:text-[0.78rem]">
-        <WalletIcon className="size-[18px] shrink-0 text-emerald-primary" />
-        <span>SUBMIT FEE PAYMENT</span>
+      <div className="flex items-center gap-2.5 border-b border-[#f0f0f0] px-5 py-4">
+        <WalletIcon className="size-4 shrink-0 text-[#525252]" />
+        <div className="min-w-0">
+          <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-[#161618]">
+            Submit Fee Payment
+          </h2>
+          {student && (
+            <p className="text-xs text-[#707070] tabular-nums">
+              {student.name} · Class {student.gradeName} · Balance due: {formatRupees(netPendingBalance)}
+            </p>
+          )}
+        </div>
       </div>
 
-      <form onSubmit={handleInitiatePayment}>
-        <div className="flex w-full flex-col gap-[0.4rem]">
+      <form onSubmit={handleInitiatePayment} className="flex flex-col gap-4 px-5 py-5">
+        <div className="flex flex-col gap-1.5">
           <label
             htmlFor="payment-amount-input"
-            className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary"
+            className="text-xs font-medium text-[#525252]"
           >
-            ENTER PAYMENT AMOUNT (₹)
+            Enter payment amount (₹)
           </label>
           <div className="relative flex w-full items-center">
-            <span className="pointer-events-none absolute left-4 text-[1rem] font-extrabold text-emerald-dark">
+            <span className="pointer-events-none absolute left-3 text-sm font-medium text-[#707070]">
               ₹
             </span>
             <input
               id="payment-amount-input"
               type="number"
-              className="min-h-[44px] w-full rounded-[14px] border border-input-border bg-input-bg py-3 pl-[2.2rem] pr-4 font-sans text-[16px] font-semibold text-text-primary outline-none transition-all duration-[160ms] ease-in-out focus:border-emerald-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
+              className="h-10 w-full rounded-[8px] border border-[#e6e8ea] bg-white pl-7 pr-3 text-sm font-medium text-[#161618] placeholder:text-[#707070] shadow-[0_1px_2px_rgba(0,0,0,0.03)] tabular-nums outline-none transition-[border-color,box-shadow] duration-150 focus:border-[#161618] focus:ring-2 focus:ring-[#161618]/10 disabled:cursor-not-allowed disabled:bg-[#fafafa] disabled:text-[#707070]"
               placeholder={isFormDisabled ? "0" : "Enter amount to pay"}
               value={paymentAmountInput}
               onChange={(e) => {
@@ -130,15 +140,17 @@ export function PayFeesForm({
           </div>
         </div>
 
-        {/* Real-time Payment Impact Preview (Parent Satisfaction) */}
+        {/* Real-time Payment Impact Preview */}
         {!isFormDisabled && numericAmount > 0 && numericAmount <= netPendingBalance && (
-          <div className="mb-1 mt-2 flex items-center justify-between rounded-[8px] border border-success-border bg-emerald-light px-[0.85rem] py-[0.65rem] text-[0.8rem]">
-            <span className="font-semibold text-text-secondary">Remaining Dues After Payment:</span>
-            <strong
-              className={`text-[0.88rem] font-extrabold tabular-nums ${
-                remainingAfterPayment === 0 ? "text-emerald-dark" : "text-amber-primary"
-              }`}
-            >
+          <div
+            className={`flex flex-wrap items-center justify-between gap-2 rounded-[8px] border px-3.5 py-2.5 text-xs ${
+              remainingAfterPayment === 0
+                ? "border-[#cfe9da] bg-[#f0faf4] text-[#167e4b]"
+                : "border-[#fde68a] bg-[#fffbeb] text-[#b45309]"
+            }`}
+          >
+            <span className="font-medium">Remaining Dues After Payment:</span>
+            <strong className="font-semibold tabular-nums">
               ₹{remainingAfterPayment.toLocaleString("en-IN")} {remainingAfterPayment === 0 ? "(Fully Cleared)" : ""}
             </strong>
           </div>
@@ -146,7 +158,7 @@ export function PayFeesForm({
 
         {validationErrorMessage && (
           <div
-            className="rounded-[8px] border border-danger-border bg-danger-bg px-4 py-[0.65rem] text-[0.82rem] font-semibold text-danger-text"
+            className="rounded-[8px] border border-[#fbe3e3] bg-[#fbf2f0] px-3.5 py-2.5 text-xs font-medium text-[#b91c1c]"
             role="alert"
           >
             {validationErrorMessage}
@@ -155,10 +167,10 @@ export function PayFeesForm({
 
         <button
           type="submit"
-          className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-[14px] border-0 bg-emerald-gradient px-[1.35rem] py-3 font-sans text-[0.9rem] font-extrabold text-white shadow-emerald-glow transition-all duration-[160ms] ease-in-out hover:-translate-y-px hover:shadow-emerald-glow-hover hover:brightness-105 active:translate-y-px active:brightness-[0.96] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:bg-none disabled:text-[#64748b] disabled:opacity-45 disabled:shadow-none"
+          className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] border border-[#167e4b] bg-[#167e4b] px-4 text-sm font-medium text-white shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-colors duration-150 hover:border-[#12693e] hover:bg-[#12693e] focus-visible:outline-[#167e4b] disabled:pointer-events-none disabled:opacity-50"
           disabled={isFormDisabled || !paymentAmountInput}
         >
-          <WalletIcon className="size-[18px] shrink-0" />
+          <WalletIcon className="size-4 shrink-0" />
           <span>
             {netPendingBalance <= 0
               ? "All Fees Cleared"
@@ -170,88 +182,108 @@ export function PayFeesForm({
       {/* Confirmation Modal */}
       {isConfirmationModalOpen && (
         <div
-          className="fixed inset-0 z-[1000] flex animate-overlay-fade-in items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[8px]"
+          className="fixed inset-0 z-50 flex animate-overlay-fade-in items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
           onClick={handleCancelPayment}
           role="dialog"
           aria-modal="true"
           aria-labelledby="modal-confirm-title"
         >
           <div
-            className="thin-scrollbar max-h-[90vh] w-full max-w-[480px] animate-modal-pop-in overflow-y-auto rounded-[20px] border border-input-border bg-white p-[1.85rem] shadow-modal max-[480px]:rounded-[14px] max-[480px]:px-4 max-[480px]:py-5"
+            className="thin-scrollbar max-h-[calc(100dvh-2rem)] w-full max-w-[460px] animate-modal-pop-in overflow-y-auto rounded-[16px] border border-[#e6e8ea] bg-white shadow-[0_20px_40px_-8px_rgba(0,0,0,0.16)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-[1.15rem]">
-              <h3
-                id="modal-confirm-title"
-                className="text-[1.1rem] font-extrabold tracking-[-0.02em] text-text-primary"
+            <div className="flex items-start justify-between gap-3 border-b border-[#f0f0f0] px-6 py-4">
+              <div>
+                <h3
+                  id="modal-confirm-title"
+                  className="text-[16px] font-semibold tracking-[-0.015em] text-[#161618]"
+                >
+                  Confirm fee payment
+                </h3>
+                <p className="mt-0.5 text-xs text-[#707070]">
+                  You are authorizing an online school fee payment for:
+                </p>
+              </div>
+              <button
+                type="button"
+                className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-[8px] text-[#525252] transition-colors hover:bg-black/[0.05] hover:text-[#161618] focus-visible:outline-[#161618] disabled:pointer-events-none disabled:opacity-45"
+                onClick={handleCancelPayment}
+                disabled={isProcessingPayment}
+                aria-label="Close confirmation dialog"
               >
-                CONFIRM FEE PAYMENT
-              </h3>
+                <XIcon className="size-4" />
+              </button>
             </div>
 
-            <div>
-              <p className="mb-3 text-[0.85rem] text-text-secondary">
-                You are authorizing an online school fee payment for:
-              </p>
-
-              <div className="my-4 flex flex-col gap-[0.3rem] rounded-[14px] border border-success-border bg-emerald-light p-[1.15rem]">
-                <span className="text-[0.7rem] font-extrabold uppercase tracking-[0.05em] text-emerald-dark">
-                  STUDENT BENEFICIARY:
+            <div className="flex flex-col gap-3.5 px-6 py-5">
+              <div className="flex flex-col gap-1 rounded-[10px] border border-[#e6e8ea] bg-[#fafafa] p-4">
+                <span className="text-xs font-medium text-[#707070]">
+                  Student beneficiary
                 </span>
-                <strong className="text-[1rem] text-text-primary">
+                <strong className="text-sm font-semibold text-[#161618]">
                   {student?.name} (Class {student?.gradeName})
                 </strong>
-                <span className="text-[clamp(1.3rem,4vw,1.7rem)] font-black tracking-[-0.03em] text-emerald-dark tabular-nums">
+                <span className="mt-1 text-[26px] font-semibold leading-8 tracking-[-0.02em] text-[#161618] tabular-nums">
                   ₹{Number(paymentAmountInput).toLocaleString("en-IN")}
                 </span>
-                <span className="text-[0.76rem] font-bold text-emerald-dark">
-                  {remainingAfterPayment === 0 ? "✅ This will clear all pending monthly obligations!" : `Remaining Debt After Payment: ₹${remainingAfterPayment.toLocaleString("en-IN")}`}
+                <span
+                  className={`mt-1 inline-flex items-center gap-1.5 text-xs font-medium ${
+                    remainingAfterPayment === 0 ? "text-[#167e4b]" : "text-[#b45309]"
+                  }`}
+                >
+                  {remainingAfterPayment === 0 ? (
+                    <>
+                      <CheckCircleIcon className="size-3.5 shrink-0" />
+                      <span>This will clear all pending monthly obligations!</span>
+                    </>
+                  ) : (
+                    <span>Remaining Debt After Payment: ₹{remainingAfterPayment.toLocaleString("en-IN")}</span>
+                  )}
                 </span>
               </div>
 
               {submissionErrorMessage && (
                 <div
-                  className="rounded-[8px] border border-danger-border bg-danger-bg px-4 py-[0.65rem] text-[0.82rem] font-semibold text-danger-text"
+                  className="rounded-[8px] border border-[#fbe3e3] bg-[#fbf2f0] px-3.5 py-2.5 text-xs font-medium text-[#b91c1c]"
                   role="alert"
                 >
                   {submissionErrorMessage}
                 </div>
               )}
 
-              <p className="flex items-center gap-[0.4rem] text-[0.76rem] text-text-secondary">
-                <ShieldIcon className="size-4 shrink-0 text-emerald-dark" />
-                <span>Encrypted Banking Gateway • Instant Ledger Settlement</span>
+              <p className="flex items-center gap-2 text-xs text-[#707070]">
+                <ShieldIcon className="size-3.5 shrink-0 text-[#525252]" />
+                <span>Encrypted Banking Gateway · Instant Ledger Settlement</span>
               </p>
             </div>
 
-            <div className="mt-5 flex gap-3 max-[440px]:flex-col-reverse">
+            <div className="flex justify-end gap-2 border-t border-[#f0f0f0] bg-[#fafafa]/70 px-6 py-3.5 max-[440px]:flex-col-reverse">
               <button
                 type="button"
-                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-[0.45rem] whitespace-nowrap rounded-full border-0 bg-[#f1f5f9] px-[1.15rem] py-2 font-sans text-[0.82rem] font-bold text-text-primary shadow-none transition-all duration-[160ms] ease-in-out hover:bg-[#e2e8f0] disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#64748b] disabled:opacity-45 max-[440px]:w-full"
+                className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border border-[#e6e8ea] bg-white px-4 text-[13px] font-medium text-[#161618] shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-colors hover:bg-[#fafafa] focus-visible:outline-[#161618] disabled:pointer-events-none disabled:opacity-45 max-[440px]:w-full"
                 onClick={handleCancelPayment}
                 disabled={isProcessingPayment}
               >
-                <XIcon className="size-[18px] shrink-0" />
                 <span>Cancel</span>
               </button>
 
               <button
                 type="button"
-                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[14px] border-0 bg-emerald-gradient px-[1.35rem] py-3 font-sans text-[0.9rem] font-extrabold text-white shadow-emerald-glow transition-all duration-[160ms] ease-in-out hover:-translate-y-px hover:shadow-emerald-glow-hover hover:brightness-105 active:translate-y-px active:brightness-[0.96] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:bg-none disabled:text-[#64748b] disabled:opacity-45 disabled:shadow-none max-[440px]:w-full"
+                className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border border-[#167e4b] bg-[#167e4b] px-4 text-[13px] font-medium text-white shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-colors hover:border-[#12693e] hover:bg-[#12693e] focus-visible:outline-[#167e4b] disabled:pointer-events-none disabled:opacity-50 max-[440px]:w-full"
                 onClick={handleConfirmAndProceedPayment}
                 disabled={isProcessingPayment}
               >
                 {isProcessingPayment ? (
                   <>
                     <span
-                      className="size-[15px] shrink-0 animate-btn-spin rounded-full border-2 border-white/35 border-t-white"
+                      className="size-3.5 shrink-0 animate-btn-spin rounded-full border-2 border-white/35 border-t-white"
                       aria-hidden="true"
                     />
                     <span>Processing…</span>
                   </>
                 ) : (
                   <>
-                    <CheckIcon className="size-[18px] shrink-0" />
+                    <CheckIcon className="size-3.5 shrink-0" />
                     <span>Proceed & Pay</span>
                   </>
                 )}
@@ -260,7 +292,8 @@ export function PayFeesForm({
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }
+
 export default PayFeesForm;

@@ -30,6 +30,8 @@ import {
   CalendarIcon,
   ArrowRightIcon,
   SchoolIcon,
+  HomeIcon,
+  CreditCardIcon,
   WalletIcon,
   ReceiptIcon,
   ShieldIcon,
@@ -96,7 +98,7 @@ export function App() {
   // WHAT: Stores the parent dashboard section currently visible.
   // WHY: Parents can focus on one task at a time instead of scrolling through every card.
   const [activeParentTab, setActiveParentTab] = useState<
-    "home" | "connect" | "payment" | "history"
+    "fees" | "connect" | "home" | "history" | "payment"
   >("home");
 
   // --------------------------------------------------------------------------
@@ -822,14 +824,14 @@ export function App() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-dvh flex-col bg-[#f9f9f9] font-kindstep text-[#161618]">
       {/* 1. Global Navigation Header (Role is locked, no longer toggleable!) */}
       <Header role={activeUserRole} onLogout={logout} />
 
-      <main className="mx-auto w-full max-w-[1240px] px-6 pb-16 pt-8 max-[768px]:px-4 max-[768px]:pb-12 max-[768px]:pt-5 max-[480px]:px-3 max-[480px]:pb-10 max-[480px]:pt-4">
+      <main className="mx-auto w-full max-w-[960px] flex-1 px-4 pb-32 pt-6 sm:px-6">
         {dataLoadError && (
           <div
-            className="mb-6 rounded-[8px] border border-danger-border bg-danger-bg px-4 py-[0.65rem] text-[0.82rem] font-semibold leading-[1.5] text-danger-text"
+            className="mb-5 rounded-[10px] border border-[#fbe3e3] bg-[#fbf2f0] px-4 py-3 text-sm font-medium text-[#b91c1c]"
             role="alert"
           >
             <strong>Could not load school records:</strong> {dataLoadError} —
@@ -839,15 +841,15 @@ export function App() {
 
         {isLoadingSchoolData ? (
           <div
-            className="flex flex-col items-center justify-center gap-[0.9rem] px-4 py-[4.5rem] text-text-secondary"
+            className="flex flex-col items-center justify-center gap-3 px-4 py-16 text-[#6b6b70]"
             role="status"
             aria-live="polite"
           >
             <span
-              className="size-[34px] animate-btn-spin rounded-full border-[3px] border-card-border border-t-emerald-primary"
+              className="size-8 animate-btn-spin rounded-full border-2 border-[#e6e8ea] border-t-[#161618]"
               aria-hidden="true"
             />
-            <p className="mb-[0.2rem] text-[0.92rem] text-text-primary">
+            <p className="text-sm text-[#161618]">
               Loading school records…
             </p>
           </div>
@@ -857,83 +859,118 @@ export function App() {
             {/* PARENT PORTAL VIEW                                                  */}
             {/* =================================================================== */}
             {activeUserRole === "parent" && (
-              <div>
-                <nav
-                  className="mb-6 flex flex-wrap items-center justify-center gap-2 rounded-[14px] border border-card-border bg-white p-[0.45rem] shadow-card max-[700px]:grid max-[700px]:grid-cols-2 max-[420px]:grid-cols-1"
-                  aria-label="Parent Portal Navigation"
-                >
-                  <button
-                    type="button"
-                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-[0.45rem] whitespace-nowrap rounded-[8px] border-0 px-[1.15rem] py-[0.65rem] font-sans text-[0.82rem] transition-all duration-[160ms] ease-in-out ${
-                      activeParentTab === "home"
-                        ? "bg-emerald-gradient font-extrabold text-white shadow-emerald-glow"
-                        : "bg-transparent font-bold text-text-secondary hover:bg-emerald-light hover:text-emerald-dark"
-                    }`}
-                    onClick={() => setActiveParentTab("home")}
-                  >
-                    <SchoolIcon className="size-4 shrink-0" />
-                    <span>Home</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-[0.45rem] whitespace-nowrap rounded-[8px] border-0 px-[1.15rem] py-[0.65rem] font-sans text-[0.82rem] transition-all duration-[160ms] ease-in-out ${
-                      activeParentTab === "connect"
-                        ? "bg-emerald-gradient font-extrabold text-white shadow-emerald-glow"
-                        : "bg-transparent font-bold text-text-secondary hover:bg-emerald-light hover:text-emerald-dark"
-                    }`}
-                    onClick={() => setActiveParentTab("connect")}
-                  >
-                    <UsersIcon className="size-4 shrink-0" />
-                    <span>Connect School</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-[0.45rem] whitespace-nowrap rounded-[8px] border-0 px-[1.15rem] py-[0.65rem] font-sans text-[0.82rem] transition-all duration-[160ms] ease-in-out ${
-                      activeParentTab === "payment"
-                        ? "bg-emerald-gradient font-extrabold text-white shadow-emerald-glow"
-                        : "bg-transparent font-bold text-text-secondary hover:bg-emerald-light hover:text-emerald-dark"
-                    }`}
-                    onClick={() => setActiveParentTab("payment")}
-                  >
-                    <WalletIcon className="size-4 shrink-0" />
-                    <span>Submit Payment</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-[0.45rem] whitespace-nowrap rounded-[8px] border-0 px-[1.15rem] py-[0.65rem] font-sans text-[0.82rem] transition-all duration-[160ms] ease-in-out ${
-                      activeParentTab === "history"
-                        ? "bg-emerald-gradient font-extrabold text-white shadow-emerald-glow"
-                        : "bg-transparent font-bold text-text-secondary hover:bg-emerald-light hover:text-emerald-dark"
-                    }`}
-                    onClick={() => setActiveParentTab("history")}
-                  >
-                    <ReceiptIcon className="size-4 shrink-0" />
-                    <span>Payment History</span>
-                  </button>
-                </nav>
-
-                {activeParentTab === "connect" && <ConnectToSchool />}
-
+              <>
                 {activeParentTab === "home" && (
-                  <div className="grid grid-cols-[minmax(260px,0.8fr)_minmax(0,1.2fr)] items-start gap-6 max-[960px]:grid-cols-1 max-[960px]:gap-5">
+                  <div className="mx-auto w-full max-w-[560px]">
                     <ParentStudentSelector
                       students={studentsDatabase}
                       selectedStudentId={selectedStudentProfileId}
                       onSelectStudent={setSelectedStudentProfileId}
                       onConnectToSchool={() => setActiveParentTab("connect")}
                     />
-                    {activeSelectedStudent && <FeeDetail student={activeSelectedStudent} feeObligations={feeObligationsDatabase} payments={paymentsDatabase} />}
                   </div>
                 )}
 
-                {activeParentTab === "payment" && activeSelectedStudent && (
-                  <PayFeesForm student={activeSelectedStudent} netPendingBalance={activeStudentFinancials.netBalance} onPayFee={handleProcessPayment} />
+                {activeParentTab === "fees" && (
+                  <div className="mx-auto w-full max-w-[720px]">
+                    <FeeDetail
+                      student={activeSelectedStudent}
+                      feeObligations={feeObligationsDatabase}
+                      payments={paymentsDatabase}
+                    />
+                  </div>
+                )}
+
+                {activeParentTab === "connect" && (
+                  <div className="mx-auto w-full max-w-[560px]">
+                    <ConnectToSchool />
+                  </div>
+                )}
+
+                {activeParentTab === "payment" && (
+                  <div className="mx-auto w-full max-w-[560px]">
+                    {activeSelectedStudent ? (
+                      <PayFeesForm
+                        student={activeSelectedStudent}
+                        netPendingBalance={activeStudentFinancials.netBalance}
+                        onPayFee={handleProcessPayment}
+                      />
+                    ) : (
+                      <section
+                        className="flex w-full flex-col items-center justify-center rounded-[12px] border border-[#e6e8ea] bg-white px-6 py-12 text-center shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
+                        role="region"
+                        aria-label="Fee Payment Form"
+                      >
+                        <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[#161618]">
+                          Submit Fee Payment
+                        </h2>
+                        <p className="mt-1 text-sm text-[#707070]">
+                          No student selected.
+                        </p>
+                      </section>
+                    )}
+                  </div>
                 )}
 
                 {activeParentTab === "history" && (
-                  <PaymentHistory payments={paymentsDatabase.filter((receipt) => receipt.belongsTo === selectedStudentProfileId)} />
+                  <PaymentHistory
+                    payments={paymentsDatabase.filter(
+                      (receipt) => receipt.belongsTo === selectedStudentProfileId,
+                    )}
+                  />
                 )}
-              </div>
+
+                {/* Bottom Circular Navigation Dock */}
+                <nav
+                  className="fixed inset-x-0 bottom-0 z-30 border-t border-[#e6e8ea] bg-white/95 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur sm:bottom-4 sm:left-1/2 sm:right-auto sm:w-[460px] sm:-translate-x-1/2 sm:rounded-full sm:border sm:px-5 sm:pb-2 sm:shadow-[0_10px_30px_-8px_rgba(0,0,0,0.12)]"
+                  aria-label="Parent Portal Navigation"
+                >
+                  <div className="mx-auto flex max-w-[460px] items-end justify-around px-2 pt-2">
+                    {[
+                      { id: "fees" as const, label: "Fees", ariaLabel: "Fee details", Icon: CreditCardIcon, isCenter: false },
+                      { id: "connect" as const, label: "School", ariaLabel: "Connect school", Icon: SchoolIcon, isCenter: false },
+                      { id: "home" as const, label: "Home", ariaLabel: "Home", Icon: HomeIcon, isCenter: true },
+                      { id: "history" as const, label: "History", ariaLabel: "Payment history", Icon: ReceiptIcon, isCenter: false },
+                      { id: "payment" as const, label: "Pay", ariaLabel: "Submit payment", Icon: WalletIcon, isCenter: false },
+                    ].map(({ id, label, ariaLabel, Icon, isCenter }) => {
+                      const isActive = activeParentTab === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          aria-label={ariaLabel}
+                          aria-current={isActive ? "page" : undefined}
+                          className="group flex min-w-[56px] cursor-pointer flex-col items-center gap-1 rounded-xl bg-transparent focus-visible:outline-[#167e4b]"
+                          onClick={() => setActiveParentTab(id)}
+                        >
+                          <span
+                            className={`grid shrink-0 place-items-center rounded-full border transition-[background-color,border-color,color,box-shadow,transform] duration-150 group-active:scale-95 ${
+                              isCenter ? "-mt-5 size-14 ring-4 ring-white" : "size-11"
+                            } ${
+                              isActive
+                                ? "border-[#167e4b] bg-[#167e4b] text-white shadow-[0_4px_12px_-2px_rgba(22,126,75,0.4)]"
+                                : `border-[#e6e8ea] bg-[#fafafa] text-[#525252] group-hover:border-[#d4d8dd] group-hover:bg-[#f0f0f0] group-hover:text-[#161618]${
+                                    isCenter ? " shadow-[0_2px_8px_-2px_rgba(0,0,0,0.08)]" : ""
+                                  }`
+                            }`}
+                          >
+                            <Icon className={isCenter ? "size-6" : "size-[18px]"} />
+                          </span>
+                          <span
+                            className={`text-[11px] leading-none ${
+                              isActive
+                                ? "font-semibold text-[#167e4b]"
+                                : "font-medium text-[#707070] group-hover:text-[#161618]"
+                            }`}
+                          >
+                            {label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </nav>
+              </>
             )}
           </>
         )}

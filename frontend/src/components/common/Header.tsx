@@ -7,46 +7,46 @@ export interface HeaderProps {
 }
 
 /**
- * Modern Emerald & Gold Navigation Header
- * Updated to lock the UI to the actual role logged in, rather than allowing a fake manual toggle!
+ * Navigation Header for the Parent Portal (matching FeeEase-Kindstep design).
+ * Role is locked to the authenticated account rather than toggleable.
  */
 export function Header({ role, onLogout }: HeaderProps) {
   return (
     <header
-      className="sticky top-0 z-[100] border-b border-card-border bg-white/86 px-6 py-[0.85rem] shadow-header backdrop-blur-[10px] backdrop-saturate-[1.4] max-[680px]:px-4 max-[680px]:py-3"
+      className="sticky top-0 z-30 h-16 border-b border-[#e6e8ea] bg-white/85 px-4 backdrop-blur sm:px-6"
       role="banner"
     >
-      <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-4 max-[480px]:flex-col max-[480px]:items-stretch max-[480px]:gap-3">
-        {/* Left Corner: Brand Logo */}
-        <div className="flex shrink-0 items-center gap-[0.65rem] max-[480px]:justify-center">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-emerald-gradient text-white shadow-brand">
-            <SchoolIcon className="size-5" />
-          </div>
-          <span className="text-[1.25rem] font-extrabold tracking-[-0.03em] text-text-primary">
-            Fee<span className="text-emerald-primary">Ease</span>
+      <div className="mx-auto flex h-full max-w-[1120px] items-center justify-between gap-2 sm:gap-4">
+        {/* Left: Brand Logo */}
+        <div className="flex min-w-0 shrink-0 items-center gap-2.5">
+          <span className="grid size-8 shrink-0 place-items-center rounded-[8px] bg-[#167e4b] text-white">
+            <SchoolIcon className="size-[18px]" />
           </span>
-          <span className="inline-flex items-center gap-[0.3rem] whitespace-nowrap rounded-full border border-success-border bg-success-bg px-[0.55rem] py-[0.2rem] text-[0.7rem] font-bold uppercase tracking-[0.04em] text-emerald-dark max-[680px]:hidden">
+          <span className="text-[19px] font-semibold leading-none tracking-[-0.02em] text-[#161618]">
+            FeeEase
+          </span>
+          <span className="hidden items-center whitespace-nowrap rounded-full border border-[#e6e8ea] bg-[#fafafa] px-2.5 py-0.5 text-xs font-medium text-[#707070] sm:inline-flex">
             Kashmir Academic
           </span>
         </div>
 
-        {/* Right Corner: Shows the locked role instead of buttons */}
-        <div className="flex items-center gap-3 max-[600px]:gap-[0.4rem]">
+        {/* Right: Locked Role + Sign Out */}
+        <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
           <nav
-            className="flex items-center gap-2 rounded-2xl border border-input-border bg-input-bg px-4 py-2 max-[600px]:px-[0.65rem] max-[600px]:py-[0.45rem] max-[480px]:w-full max-[480px]:justify-center"
+            className="hidden h-8 items-center gap-1.5 rounded-full border border-[#e6e8ea] bg-[#fafafa] px-3 sm:inline-flex"
             aria-label="Portal Navigation"
           >
             {role === "parent" ? (
               <>
-                <UsersIcon className="size-4 shrink-0 text-emerald-primary" />
-                <span className="text-[0.9rem] font-semibold text-text-primary">
+                <UsersIcon className="size-3.5 shrink-0 text-[#525252]" />
+                <span className="whitespace-nowrap text-xs font-medium text-[#525252]">
                   Parent Portal
                 </span>
               </>
             ) : (
               <>
-                <ShieldIcon className="size-4 shrink-0 text-emerald-primary" />
-                <span className="text-[0.9rem] font-semibold text-text-primary">
+                <ShieldIcon className="size-3.5 shrink-0 text-[#525252]" />
+                <span className="whitespace-nowrap text-xs font-medium text-[#525252]">
                   Admin Office
                 </span>
               </>
@@ -54,7 +54,7 @@ export function Header({ role, onLogout }: HeaderProps) {
           </nav>
           <button
             type="button"
-            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-2xl border-0 bg-emerald-gradient px-4 py-[0.65rem] font-sans text-[0.85rem] font-extrabold text-white shadow-emerald-glow transition-all duration-[160ms] ease-in-out hover:brightness-95 max-[600px]:px-[0.7rem] max-[600px]:py-[0.55rem]"
+            className="inline-flex h-8 shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-[8px] border border-[#e6e8ea] bg-white px-3 text-[13px] font-medium text-[#161618] shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-colors duration-150 hover:bg-[#fafafa] focus-visible:outline-[#161618]"
             onClick={onLogout}
           >
             Sign Out

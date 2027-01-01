@@ -19,18 +19,16 @@ export function FeeDetail({
 }: FeeDetailProps) {
   if (!student) {
     return (
-      <div
-        className="relative flex min-h-[380px] w-full animate-card-enter flex-col items-center justify-center rounded-[20px] border border-card-border bg-card-bg px-6 py-10 shadow-card transition-all duration-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[#cbd5e1] hover:shadow-card-hover max-[960px]:min-h-0 max-[600px]:rounded-[14px]"
+      <section
+        className="flex w-full flex-col items-center justify-center rounded-[12px] border border-[#e6e8ea] bg-white px-6 py-12 text-center shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
         role="region"
         aria-label="Fee Ledger"
       >
-        <div className="mb-5 flex flex-wrap items-center justify-center gap-2 text-center text-[0.82rem] font-extrabold uppercase tracking-[0.05em] text-emerald-dark max-[480px]:mb-4 max-[480px]:text-[0.78rem]">
-          STUDENT FEE LEDGER
-        </div>
-        <p className="mb-[0.2rem] text-center text-[0.92rem] text-text-primary">
-          No student selected.
-        </p>
-      </div>
+        <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[#161618]">
+          Student Fee Ledger
+        </h2>
+        <p className="mt-1 text-sm text-[#707070]">No student selected.</p>
+      </section>
     );
   }
 
@@ -47,43 +45,45 @@ export function FeeDetail({
   );
 
   return (
-    <div
-      className="relative flex min-h-[380px] w-full animate-card-enter flex-col rounded-[20px] border border-card-border bg-card-bg p-7 shadow-card transition-all duration-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[#cbd5e1] hover:shadow-card-hover max-[960px]:min-h-0 max-[600px]:rounded-[14px] max-[600px]:px-4 max-[600px]:py-5"
+    <section
+      className="w-full overflow-hidden rounded-[12px] border border-[#e6e8ea] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
       role="region"
       aria-label="Fee Ledger Breakdown"
     >
-      <div className="mb-5 flex flex-wrap items-center justify-center gap-2 text-center text-[0.82rem] font-extrabold uppercase tracking-[0.05em] text-emerald-dark max-[480px]:mb-4 max-[480px]:text-[0.78rem]">
-        <CreditCardIcon className="size-[18px] shrink-0 text-emerald-primary" />
-        <span>FEE BREAKDOWN — {student.name.toUpperCase()} (CLASS {student.gradeName})</span>
+      {/* Card Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f0f0f0] px-4 py-3 sm:px-5 sm:py-4">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <CreditCardIcon className="size-4 shrink-0 text-[#525252]" />
+          <div className="min-w-0">
+            <h2 className="truncate text-[15px] font-semibold tracking-[-0.015em] text-[#161618] sm:text-[16px]">
+              Fee Breakdown — {student.name}
+            </h2>
+            <p className="text-xs text-[#707070]">Class {student.gradeName}</p>
+          </div>
+        </div>
       </div>
 
-      {/* Top Stats Ribbon */}
-      <div className="mb-5 grid grid-cols-3 gap-3 rounded-[14px] border border-input-border bg-input-bg p-4 max-[600px]:grid-cols-1 max-[600px]:gap-[0.65rem]">
-        <div className="flex flex-col">
-          <span className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary">
-            TOTAL ASSIGNED
-          </span>
-          <strong className="mt-[0.2rem] text-[clamp(1.1rem,3.5vw,1.35rem)] font-extrabold tracking-[-0.025em] text-text-primary tabular-nums">
+      {/* Connected 3-Column KPI Strip (single row on phone & desktop) */}
+      <div className="grid grid-cols-3 divide-x divide-[#f0f0f0] border-b border-[#f0f0f0]">
+        <div className="flex min-w-0 flex-col gap-0.5 px-3 py-2.5 transition-colors duration-150 hover:bg-[#fcfcfc] sm:gap-1 sm:px-5 sm:py-3.5">
+          <span className="truncate text-[11px] font-medium text-[#6b6b70] sm:text-xs">Total assigned</span>
+          <strong className="whitespace-nowrap text-[16px] font-semibold leading-6 tracking-[-0.02em] text-[#161618] tabular-nums sm:text-[24px] sm:leading-7">
             {formatRupees(totalAssigned)}
           </strong>
         </div>
 
-        <div className="flex flex-col">
-          <span className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary">
-            TOTAL PAID
-          </span>
-          <strong className="mt-[0.2rem] text-[clamp(1.1rem,3.5vw,1.35rem)] font-extrabold tracking-[-0.025em] text-emerald-dark tabular-nums">
+        <div className="flex min-w-0 flex-col gap-0.5 px-3 py-2.5 transition-colors duration-150 hover:bg-[#fcfcfc] sm:gap-1 sm:px-5 sm:py-3.5">
+          <span className="truncate text-[11px] font-medium text-[#6b6b70] sm:text-xs">Total paid</span>
+          <strong className="whitespace-nowrap text-[16px] font-semibold leading-6 tracking-[-0.02em] text-[#167e4b] tabular-nums sm:text-[24px] sm:leading-7">
             {formatRupees(totalPaid)}
           </strong>
         </div>
 
-        <div className="flex flex-col">
-          <span className="text-[0.72rem] font-extrabold uppercase tracking-[0.05em] text-text-secondary">
-            NET BALANCE
-          </span>
+        <div className="flex min-w-0 flex-col gap-0.5 px-3 py-2.5 transition-colors duration-150 hover:bg-[#fcfcfc] sm:gap-1 sm:px-5 sm:py-3.5">
+          <span className="truncate text-[11px] font-medium text-[#6b6b70] sm:text-xs">Net balance</span>
           <strong
-            className={`mt-[0.2rem] text-[clamp(1.1rem,3.5vw,1.35rem)] font-extrabold tracking-[-0.025em] tabular-nums ${
-              netBalance === 0 ? "text-emerald-dark" : "text-amber-primary"
+            className={`whitespace-nowrap text-[16px] font-semibold leading-6 tracking-[-0.02em] tabular-nums sm:text-[24px] sm:leading-7 ${
+              netBalance === 0 ? "text-[#167e4b]" : "text-[#b45309]"
             }`}
           >
             {formatRupees(netBalance)}
@@ -91,28 +91,32 @@ export function FeeDetail({
         </div>
       </div>
 
-      {/* Real-time Settlement Status Ribbon */}
+      {/* Settlement Status Banner */}
       {netBalance === 0 && sequentialKnockoutSchedule.length > 0 && (
-        <div className="my-3 flex items-center gap-2 rounded-[8px] border border-success-border bg-success-bg px-[0.85rem] py-[0.55rem] text-[0.82rem] font-semibold text-success-text">
-          <CheckCircleIcon className="size-4 shrink-0" />
-          <span>All assigned fee obligations for {student.name} are fully settled!</span>
+        <div className="border-b border-[#f0f0f0] px-4 py-2 sm:px-5 sm:py-3">
+          <div className="flex items-center gap-2 rounded-[8px] border border-[#cfe9da] bg-[#f0faf4] px-3 py-1.5 text-xs font-medium text-[#167e4b] sm:px-3.5 sm:py-2.5 sm:text-[13px]">
+            <CheckCircleIcon className="size-3.5 shrink-0 sm:size-4" />
+            <span>All assigned fee obligations for {student.name} are fully settled!</span>
+          </div>
         </div>
       )}
 
       {netBalance > 0 && (
-        <div className="my-3 flex items-center justify-between gap-2 rounded-[8px] border border-warning-border bg-warning-bg px-[0.85rem] py-[0.55rem] text-[0.82rem] font-semibold text-warning-text">
-          <span className="inline-flex items-center gap-[0.4rem]">
-            <AlertCircleIcon className="size-4 shrink-0" />
-            <span>Outstanding dues requiring payment:</span>
-          </span>
-          <strong className="text-[0.9rem] tabular-nums">{formatRupees(netBalance)}</strong>
+        <div className="border-b border-[#f0f0f0] px-4 py-2 sm:px-5 sm:py-3">
+          <div className="flex items-center justify-between gap-2 rounded-[8px] border border-[#fde68a] bg-[#fffbeb] px-3 py-1.5 text-xs font-medium text-[#b45309] sm:px-3.5 sm:py-2.5 sm:text-[13px]">
+            <span className="inline-flex min-w-0 items-center gap-1.5 sm:gap-2">
+              <AlertCircleIcon className="size-3.5 shrink-0 sm:size-4" />
+              <span className="truncate">Outstanding dues requiring payment:</span>
+            </span>
+            <strong className="shrink-0 font-semibold tabular-nums">{formatRupees(netBalance)}</strong>
+          </div>
         </div>
       )}
 
       {/* Monthly Fee Schedule Feed */}
-      <div className="thin-scrollbar flex max-h-[240px] flex-col gap-[0.65rem] overflow-y-auto pr-1">
+      <div className="thin-scrollbar divide-y divide-[#f0f0f0] sm:max-h-[340px] sm:overflow-y-auto">
         {sequentialKnockoutSchedule.length === 0 ? (
-          <p className="px-2 py-6 text-center text-[0.85rem] leading-[1.55] text-text-secondary">
+          <p className="px-4 py-8 text-center text-sm text-[#707070] sm:px-5 sm:py-10">
             No fee obligations assigned for this academic session.
           </p>
         ) : (
@@ -123,54 +127,53 @@ export function FeeDetail({
             return (
               <div
                 key={obligation.id}
-                className="flex items-center justify-between gap-3 rounded-[14px] border border-card-border bg-white px-[1.15rem] py-[0.85rem] shadow-item transition-all duration-[160ms] ease-in-out hover:border-[#cbd5e1] hover:shadow-item-hover max-[520px]:flex-col max-[520px]:items-start max-[520px]:gap-[0.65rem]"
+                className="flex items-center justify-between gap-2 px-4 py-2.5 transition-colors duration-150 hover:bg-[#fcfcfc] sm:gap-4 sm:px-5 sm:py-3.5"
               >
-                <div className="flex flex-col items-start gap-[0.2rem]">
-                  <strong className="flex flex-wrap items-center gap-[0.4rem] text-[0.9rem] font-bold text-text-primary">
-                    <CalendarIcon className="size-[15px] shrink-0 text-emerald-dark" />
-                    <span>{obligation.month} {obligation.academicYear}</span>
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <strong className="inline-flex items-center gap-1.5 text-[13.5px] font-medium leading-tight text-[#161618] sm:gap-2 sm:text-sm">
+                    <CalendarIcon className="hidden size-4 shrink-0 text-[#707070] sm:inline-block" />
+                    <span className="truncate">{obligation.month} {obligation.academicYear}</span>
                   </strong>
-                  <span className="text-[0.76rem] text-text-secondary">
+                  <span className="text-[11.5px] leading-tight text-[#707070] sm:pl-6 sm:text-xs">
                     {obligation.feeType === "tuition+transport"
                       ? "Tuition + Bus Transport"
                       : "Tuition Fee"}
                   </span>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-[0.65rem] max-[520px]:w-full max-[520px]:justify-between">
-                  <div className="flex flex-col items-end gap-[0.15rem]">
-                    <span className="text-[0.95rem] font-extrabold text-text-primary tabular-nums">
+                <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+                  <div className="flex flex-col items-end gap-0.5">
+                    <span className="text-[13.5px] font-semibold leading-tight text-[#161618] tabular-nums sm:text-sm">
                       {formatRupees(obligation.feeAmount)}
                     </span>
 
-                    {/* Real-time Monthly Net Balance Feedback */}
                     {isPartiallyPaid && (
-                      <span className="text-[0.72rem] font-bold tracking-[-0.01em] text-amber-primary">
-                        Paid: {formatRupees(obligation.paidAmount)} • Due: {formatRupees(obligation.remainingDue)}
+                      <span className="whitespace-nowrap text-[11px] font-medium leading-tight text-[#b45309] tabular-nums sm:text-xs">
+                        Paid: {formatRupees(obligation.paidAmount)} · Due: {formatRupees(obligation.remainingDue)}
                       </span>
                     )}
                   </div>
 
                   <span
-                    className={`inline-flex items-center gap-[0.3rem] whitespace-nowrap rounded-full border px-3 py-[0.3rem] text-[0.72rem] font-extrabold uppercase tracking-[0.04em] ${
+                    className={`inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium sm:min-w-[108px] sm:px-2.5 sm:text-xs ${
                       isFullyCleared
-                        ? "border-success-border bg-success-bg text-success-text"
-                        : "border-warning-border bg-warning-bg text-warning-text"
+                        ? "border-[#cfe9da] bg-[#f0faf4] text-[#167e4b]"
+                        : "border-[#fde68a] bg-[#fffbeb] text-[#b45309]"
                     }`}
                   >
                     {isFullyCleared ? (
                       <>
-                        <CheckCircleIcon className="size-[14px] shrink-0" />
+                        <CheckCircleIcon className="size-3 shrink-0 sm:size-3.5" />
                         <span>Cleared</span>
                       </>
                     ) : isPartiallyPaid ? (
                       <>
-                        <AlertCircleIcon className="size-[14px] shrink-0" />
+                        <AlertCircleIcon className="size-3 shrink-0 sm:size-3.5" />
                         <span>Due: {formatRupees(obligation.remainingDue)}</span>
                       </>
                     ) : (
                       <>
-                        <AlertCircleIcon className="size-[14px] shrink-0" />
+                        <AlertCircleIcon className="size-3 shrink-0 sm:size-3.5" />
                         <span>Due</span>
                       </>
                     )}
@@ -181,7 +184,7 @@ export function FeeDetail({
           })
         )}
       </div>
-    </div>
+    </section>
   );
 }
 
