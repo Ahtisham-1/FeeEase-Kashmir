@@ -11,7 +11,7 @@ type ParentTabBarProps = Parameters<
 >[0];
 
 export const unstable_settings = {
-  initialRouteName: "index",
+  anchor: "index",
 };
 
 const DOCK_ORDER = ["fees", "connect", "index", "history", "pay"] as const;
