@@ -193,7 +193,7 @@ export default function ReceiptHistoryScreen() {
                 </View>
               ) : (
                 <View style={styles.list}>
-                  {receipts.map((receipt) => {
+                  {receipts.map((receipt, index) => {
                     const toneStyles = RECEIPT_TONE_STYLES[receipt.tone];
 
                     return (
@@ -201,23 +201,15 @@ export default function ReceiptHistoryScreen() {
                       key={receipt.id}
                       accessible
                       accessibilityLabel={`Receipt ${receipt.id}, ${receipt.amountFormatted}, ${receipt.statusLabel}, ${receipt.timestampFormatted}${receipt.failureNote ? `, ${receipt.failureNote}` : ""}`}
-                      style={[styles.receiptCard, styles[toneStyles.card]]}
+                      style={[
+                        styles.receiptCard,
+                        index > 0 && styles.receiptRowDivider,
+                      ]}
                     >
-                      <View style={styles.receiptMeta}>
-                        <Text style={styles.receiptId}>
-                          Receipt #{receipt.id}
+                      <View style={styles.receiptTopRow}>
+                        <Text style={styles.receiptId} numberOfLines={1}>
+                          {receipt.id}
                         </Text>
-                        <Text style={styles.timestampText}>
-                          {receipt.timestampFormatted}
-                        </Text>
-                        {receipt.failureNote ? (
-                          <Text style={styles[toneStyles.note]}>
-                            {receipt.failureNote}
-                          </Text>
-                        ) : null}
-                      </View>
-
-                      <View style={styles.receiptFinance}>
                         <Text
                           style={[
                             styles.receiptAmount,
@@ -227,6 +219,12 @@ export default function ReceiptHistoryScreen() {
                         >
                           {receipt.amountFormatted}
                         </Text>
+                      </View>
+
+                      <View style={styles.receiptBottomRow}>
+                        <Text style={styles.timestampText} numberOfLines={1}>
+                          {receipt.timestampFormatted}
+                        </Text>
                         <View style={[styles.statusPill, styles[toneStyles.pill]]}>
                           <Text
                             style={[styles.statusPillText, styles[toneStyles.pillText]]}
@@ -235,6 +233,12 @@ export default function ReceiptHistoryScreen() {
                           </Text>
                         </View>
                       </View>
+
+                      {receipt.failureNote ? (
+                        <Text style={styles[toneStyles.note]}>
+                          {receipt.failureNote}
+                        </Text>
+                      ) : null}
                     </View>
                     );
                   })}
@@ -369,79 +373,72 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   list: {
-    gap: SPACING.sm,
+    marginHorizontal: -SPACING.lg,
+    marginBottom: -SPACING.lg,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.divider,
   },
   receiptCard: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: SPACING.sm,
-    borderColor: COLORS.border,
-    borderWidth: 1,
-    borderLeftWidth: 4,
-    borderRadius: RADII.md,
-    paddingHorizontal: SPACING.md,
+    paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
-  },
-  receiptSuccessBorder: {
+    gap: 6,
     backgroundColor: COLORS.cardBg,
-    borderLeftColor: COLORS.emeraldPrimary,
   },
-  receiptWarningBorder: {
-    backgroundColor: COLORS.amberLight,
-    borderLeftColor: COLORS.amberPrimary,
+  receiptRowDivider: {
+    borderTopWidth: 1,
+    borderTopColor: COLORS.divider,
   },
-  receiptNeutralBorder: {
-    backgroundColor: COLORS.inputBg,
-    borderLeftColor: COLORS.textMuted,
+  receiptTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: SPACING.sm,
   },
-  receiptFailedBorder: {
-    backgroundColor: COLORS.dangerBg,
-    borderLeftColor: COLORS.dangerText,
+  receiptBottomRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: SPACING.sm,
   },
-  receiptMeta: {
-    flexGrow: 1,
-    flexBasis: 160,
-    minWidth: 0,
-    gap: 3,
-  },
+  receiptSuccessBorder: {},
+  receiptWarningBorder: {},
+  receiptNeutralBorder: {},
+  receiptFailedBorder: {},
   receiptId: {
-    fontSize: 14,
-    fontWeight: "700",
+    flex: 1,
+    minWidth: 0,
+    fontSize: 13.5,
+    fontWeight: "500",
     color: COLORS.textPrimary,
+    fontVariant: ["tabular-nums"],
   },
   timestampText: {
+    flex: 1,
+    minWidth: 0,
     fontSize: 12,
+    fontWeight: "400",
+    color: COLORS.textSecondary,
+    fontVariant: ["tabular-nums"],
+  },
+  failureNote: {
+    fontSize: 11.5,
+    fontWeight: "500",
+    color: COLORS.dangerText,
+  },
+  warningNote: {
+    fontSize: 11.5,
+    fontWeight: "500",
+    color: COLORS.amberText,
+  },
+  neutralNote: {
+    fontSize: 11.5,
     fontWeight: "500",
     color: COLORS.textSecondary,
   },
-  failureNote: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: COLORS.dangerText,
-    marginTop: 2,
-  },
-  warningNote: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: COLORS.amberText,
-    marginTop: 2,
-  },
-  neutralNote: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: COLORS.textSecondary,
-    marginTop: 2,
-  },
-  receiptFinance: {
-    alignItems: "flex-end",
-    flexShrink: 1,
-    gap: SPACING.xs + 2,
-  },
   receiptAmount: {
-    fontSize: 16,
-    fontWeight: "800",
+    fontSize: 14,
+    fontWeight: "600",
+    fontVariant: ["tabular-nums"],
   },
   amountSuccess: {
     color: COLORS.emeraldDark,

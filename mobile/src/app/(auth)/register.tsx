@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { SymbolView } from "expo-symbols";
 import { StatusBanner } from "@/src/components/common/StatusBanner";
 import { ApiError } from "@/src/services/apiClient";
 import { registerApi } from "@/src/services/authApi";
@@ -88,115 +89,138 @@ export default function RegisterScreen() {
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.card}>
-            <Text style={styles.badge}>NEW PARENT ACCOUNT</Text>
-            <Text accessibilityRole="header" style={styles.title}>
-              Create Account
-            </Text>
-            <Text style={styles.subtitle}>
-              We will email a 6-digit verification code to confirm your account.
-            </Text>
-
-            {errorMessage ? (
-              <StatusBanner message={errorMessage} variant="error" />
-            ) : null}
-
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>Email Address</Text>
-              <TextInput
-                style={styles.input}
-                accessibilityLabel="Email address"
-                value={email}
-                onChangeText={setEmail}
-                placeholder="parent@example.com"
-                placeholderTextColor={COLORS.textMuted}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="email"
-                textContentType="emailAddress"
-                editable={!isSubmitting}
-                returnKeyType="next"
-                onSubmitEditing={() => passwordInputRef.current?.focus()}
+          <View style={styles.brandRow}>
+            <View style={styles.brandMark}>
+              <SymbolView
+                name={{
+                  ios: "building.2.fill",
+                  android: "school",
+                  web: "school",
+                }}
+                tintColor={COLORS.white}
+                size={20}
               />
             </View>
+            <Text style={styles.brandText}>FeeEase</Text>
+          </View>
 
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>Password</Text>
-              <View style={styles.passwordRow}>
-                <TextInput
-                  ref={passwordInputRef}
-                  style={styles.passwordInput}
-                  accessibilityLabel="Password"
-                  value={password}
-                  onChangeText={setPassword}
-                  placeholder="8+ characters with a letter and number"
-                  placeholderTextColor={COLORS.textMuted}
-                  secureTextEntry={!showPassword}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  textContentType="newPassword"
-                  editable={!isSubmitting}
-                  returnKeyType="done"
-                  onSubmitEditing={() => {
-                    void handleRegister();
-                  }}
-                />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    showPassword ? "Hide password" : "Show password"
-                  }
-                  hitSlop={8}
-                  onPress={() => setShowPassword((prev) => !prev)}
-                  style={styles.toggleBtn}
-                >
-                  <Text style={styles.toggleText}>
-                    {showPassword ? "Hide" : "Show"}
-                  </Text>
-                </Pressable>
-              </View>
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text accessibilityRole="header" style={styles.title}>
+                Create Account
+              </Text>
+              <Text style={styles.subtitle}>
+                We will email a 6-digit verification code to confirm your account.
+              </Text>
             </View>
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Register and send verification code"
-              accessibilityState={{ busy: isSubmitting, disabled: isSubmitting }}
-              disabled={isSubmitting}
-              onPress={() => {
-                void handleRegister();
-              }}
-              style={({ pressed }) => [
-                styles.primaryButton,
-                pressed && styles.primaryButtonPressed,
-                isSubmitting && styles.buttonDisabled,
-              ]}
-            >
-              {isSubmitting ? (
-                <ActivityIndicator color={COLORS.white} />
-              ) : (
-                <Text style={styles.primaryButtonText}>
-                  Register & Send Code
-                </Text>
-              )}
-            </Pressable>
+            <View style={styles.cardBody}>
+              {errorMessage ? (
+                <StatusBanner message={errorMessage} variant="error" />
+              ) : null}
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Back to sign in"
-              hitSlop={8}
-              disabled={isSubmitting}
-              onPress={() => {
-                clearPendingRegistration();
-                router.replace("/(auth)/login");
-              }}
-              style={styles.switchLink}
-            >
-              <Text style={styles.switchLinkText}>
-                Already have an account?{" "}
-                <Text style={styles.switchLinkAccent}>Sign In</Text>
-              </Text>
-            </Pressable>
+              <View style={styles.fieldGroup}>
+                <Text style={styles.label}>Email address</Text>
+                <TextInput
+                  style={styles.input}
+                  accessibilityLabel="Email address"
+                  value={email}
+                  onChangeText={setEmail}
+                  placeholder="you@example.com"
+                  placeholderTextColor={COLORS.textMuted}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="email"
+                  textContentType="emailAddress"
+                  editable={!isSubmitting}
+                  returnKeyType="next"
+                  onSubmitEditing={() => passwordInputRef.current?.focus()}
+                />
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={styles.label}>Password</Text>
+                <View style={styles.passwordRow}>
+                  <TextInput
+                    ref={passwordInputRef}
+                    style={styles.passwordInput}
+                    accessibilityLabel="Password"
+                    value={password}
+                    onChangeText={setPassword}
+                    placeholder="Create a password"
+                    placeholderTextColor={COLORS.textMuted}
+                    secureTextEntry={!showPassword}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    textContentType="newPassword"
+                    editable={!isSubmitting}
+                    returnKeyType="done"
+                    onSubmitEditing={() => {
+                      void handleRegister();
+                    }}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      showPassword ? "Hide password" : "Show password"
+                    }
+                    hitSlop={8}
+                    onPress={() => setShowPassword((prev) => !prev)}
+                    style={styles.toggleBtn}
+                  >
+                    <Text style={styles.toggleText}>
+                      {showPassword ? "Hide" : "Show"}
+                    </Text>
+                  </Pressable>
+                </View>
+                <Text style={styles.helperText}>
+                  Use at least 8 characters with letters and numbers.
+                </Text>
+              </View>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Register and send verification code"
+                accessibilityState={{ busy: isSubmitting, disabled: isSubmitting }}
+                disabled={isSubmitting}
+                onPress={() => {
+                  void handleRegister();
+                }}
+                style={({ pressed }) => [
+                  styles.primaryButton,
+                  pressed && styles.primaryButtonPressed,
+                  isSubmitting && styles.buttonDisabled,
+                ]}
+              >
+                {isSubmitting ? (
+                  <ActivityIndicator color={COLORS.white} />
+                ) : (
+                  <Text style={styles.primaryButtonText}>
+                    Register & Send Verification Code
+                  </Text>
+                )}
+              </Pressable>
+            </View>
+
+            <View style={styles.cardFooter}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Back to sign in"
+                hitSlop={8}
+                disabled={isSubmitting}
+                onPress={() => {
+                  clearPendingRegistration();
+                  router.replace("/(auth)/login");
+                }}
+                style={styles.switchLink}
+              >
+                <Text style={styles.switchLinkText}>
+                  Already have an account?{" "}
+                  <Text style={styles.switchLinkAccent}>Log in</Text>
+                </Text>
+              </Pressable>
+            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -215,63 +239,97 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     justifyContent: "center",
-    padding: SPACING.xl,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.xl,
+  },
+  brandRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    marginBottom: SPACING.xl,
+  },
+  brandMark: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: COLORS.emeraldPrimary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  brandText: {
+    fontSize: 21,
+    fontWeight: "600",
+    color: COLORS.textPrimary,
+    letterSpacing: -0.4,
   },
   card: {
+    width: "100%",
+    maxWidth: 420,
+    alignSelf: "center",
     backgroundColor: COLORS.cardBg,
     borderColor: COLORS.border,
     borderWidth: 1,
     borderRadius: RADII.lg,
-    padding: SPACING.xl,
-    gap: SPACING.md,
-  },
-  badge: {
-    alignSelf: "center",
-    backgroundColor: COLORS.emeraldLight,
-    color: COLORS.emeraldDark,
-    borderColor: COLORS.emeraldBorder,
-    borderWidth: 1,
-    borderRadius: RADII.pill,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs,
-    fontSize: 12,
-    fontWeight: "700",
     overflow: "hidden",
   },
+  cardHeader: {
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.divider,
+  },
+  cardBody: {
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: 20,
+    gap: SPACING.lg,
+  },
+  cardFooter: {
+    borderTopWidth: 1,
+    borderTopColor: COLORS.divider,
+    backgroundColor: COLORS.surfaceMuted,
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.md,
+    alignItems: "center",
+  },
   title: {
-    fontSize: 24,
-    fontWeight: "800",
-    color: COLORS.textPrimary,
-    textAlign: "center",
-  },
-  subtitle: {
-    fontSize: 14,
-    color: COLORS.textSecondary,
-    textAlign: "center",
-    marginBottom: SPACING.xs,
-  },
-  fieldGroup: {
-    gap: SPACING.xs + 2,
-  },
-  label: {
-    fontSize: 13,
+    fontSize: 20,
     fontWeight: "600",
     color: COLORS.textPrimary,
+    letterSpacing: -0.4,
+  },
+  subtitle: {
+    marginTop: 4,
+    fontSize: 13,
+    lineHeight: 18,
+    color: COLORS.textMuted,
+  },
+  fieldGroup: {
+    gap: 6,
+  },
+  label: {
+    fontSize: 12,
+    fontWeight: "500",
+    color: COLORS.textLabel,
+  },
+  helperText: {
+    fontSize: 12,
+    color: COLORS.textMuted,
   },
   input: {
-    minHeight: 48,
+    minHeight: 42,
     backgroundColor: COLORS.inputBg,
     borderColor: COLORS.inputBorder,
     borderWidth: 1,
     borderRadius: RADII.sm,
     paddingHorizontal: SPACING.md,
-    fontSize: 15,
+    fontSize: 14,
     color: COLORS.textPrimary,
   },
   passwordRow: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: 48,
+    minHeight: 42,
     backgroundColor: COLORS.inputBg,
     borderColor: COLORS.inputBorder,
     borderWidth: 1,
@@ -279,24 +337,24 @@ const styles = StyleSheet.create({
   },
   passwordInput: {
     flex: 1,
-    minHeight: 48,
+    minHeight: 42,
     paddingHorizontal: SPACING.md,
-    fontSize: 15,
+    fontSize: 14,
     color: COLORS.textPrimary,
   },
   toggleBtn: {
-    minHeight: 44,
+    minHeight: 40,
     paddingHorizontal: SPACING.md,
     justifyContent: "center",
   },
   toggleText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: COLORS.emeraldDark,
+    fontSize: 12,
+    fontWeight: "600",
+    color: COLORS.emeraldPrimary,
   },
   primaryButton: {
-    minHeight: 48,
-    borderRadius: RADII.md,
+    minHeight: 42,
+    borderRadius: RADII.sm,
     backgroundColor: COLORS.emeraldPrimary,
     alignItems: "center",
     justifyContent: "center",
@@ -306,24 +364,24 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.emeraldDark,
   },
   buttonDisabled: {
-    opacity: 0.65,
+    opacity: 0.55,
   },
   primaryButtonText: {
     color: COLORS.white,
-    fontSize: 16,
-    fontWeight: "700",
+    fontSize: 14,
+    fontWeight: "600",
   },
   switchLink: {
-    minHeight: 44,
+    minHeight: 32,
     alignItems: "center",
     justifyContent: "center",
   },
   switchLinkText: {
-    fontSize: 14,
+    fontSize: 13,
     color: COLORS.textSecondary,
   },
   switchLinkAccent: {
-    color: COLORS.emeraldDark,
-    fontWeight: "700",
+    color: COLORS.emeraldPrimary,
+    fontWeight: "600",
   },
 });

@@ -29,13 +29,13 @@ const STATUS_BADGE_STYLES: Record<
     color: COLORS.amberText,
   },
   due: {
-    backgroundColor: COLORS.dangerBg,
-    borderColor: COLORS.dangerBorder,
-    color: COLORS.dangerText,
+    backgroundColor: COLORS.amberLight,
+    borderColor: COLORS.amberBorder,
+    color: COLORS.amberText,
   },
   cancelled: {
-    backgroundColor: COLORS.inputBg,
-    borderColor: COLORS.inputBorder,
+    backgroundColor: COLORS.surfaceMuted,
+    borderColor: COLORS.border,
     color: COLORS.textSecondary,
   },
 };
@@ -52,56 +52,67 @@ export function FeeBreakdownCard({
 
   return (
     <View style={styles.card}>
+      {/* Header */}
       <View style={styles.headerRow}>
-        <Text style={styles.badge}>FEE BREAKDOWN</Text>
-        <Text style={styles.studentTag}>
-          {student.name} • Class {student.gradeName}
+        <Text style={styles.title} numberOfLines={1}>
+          Fee Breakdown — {student.name}
         </Text>
+        <Text style={styles.subtitle}>Class {student.gradeName}</Text>
       </View>
 
-      <View style={styles.statsSection}>
-        <View style={styles.statsTopRow}>
-          <View
-            accessible
-            accessibilityLabel={`Total Assigned: ${ledger.summary.totalAssignedFormatted}`}
-            style={styles.statBox}
+      {/* Single-row 3-column KPI strip (compact on phone) */}
+      <View style={styles.statsStrip}>
+        <View
+          accessible
+          accessibilityLabel={`Total Assigned: ${ledger.summary.totalAssignedFormatted}`}
+          style={[styles.statCell, styles.statCellDivider]}
+        >
+          <Text style={styles.statLabel} numberOfLines={1}>
+            Total assigned
+          </Text>
+          <Text
+            style={styles.statValue}
+            numberOfLines={1}
+            adjustsFontSizeToFit
           >
-            <Text style={styles.statLabel}>TOTAL ASSIGNED</Text>
-            <Text style={styles.statValue}>
-              {ledger.summary.totalAssignedFormatted}
-            </Text>
-          </View>
+            {ledger.summary.totalAssignedFormatted}
+          </Text>
+        </View>
 
-          <View
-            accessible
-            accessibilityLabel={`Total Paid: ${ledger.summary.totalPaidFormatted}`}
-            style={styles.statBox}
+        <View
+          accessible
+          accessibilityLabel={`Total Paid: ${ledger.summary.totalPaidFormatted}`}
+          style={[styles.statCell, styles.statCellDivider]}
+        >
+          <Text style={styles.statLabel} numberOfLines={1}>
+            Total paid
+          </Text>
+          <Text
+            style={[styles.statValue, styles.statValuePaid]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
           >
-            <Text style={styles.statLabel}>TOTAL PAID</Text>
-            <Text style={[styles.statValue, styles.statValuePaid]}>
-              {ledger.summary.totalPaidFormatted}
-            </Text>
-          </View>
+            {ledger.summary.totalPaidFormatted}
+          </Text>
         </View>
 
         <View
           accessible
           accessibilityLabel={`Net Balance: ${ledger.summary.netBalanceFormatted}`}
-          style={[
-            styles.netBalanceBox,
-            ledger.summary.netBalance === 0
-              ? styles.netBalanceCleared
-              : styles.netBalanceDue,
-          ]}
+          style={styles.statCell}
         >
-          <Text style={styles.netBalanceLabel}>NET BALANCE</Text>
+          <Text style={styles.statLabel} numberOfLines={1}>
+            Net balance
+          </Text>
           <Text
             style={[
-              styles.netBalanceValue,
+              styles.statValue,
               ledger.summary.netBalance === 0
                 ? styles.statValuePaid
                 : styles.statValueDue,
             ]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
           >
             {ledger.summary.netBalanceFormatted}
           </Text>
@@ -109,10 +120,12 @@ export function FeeBreakdownCard({
       </View>
 
       {ledger.settlementBanner ? (
-        <StatusBanner
-          message={ledger.settlementBanner.message}
-          variant={ledger.settlementBanner.variant}
-        />
+        <View style={styles.bannerWrap}>
+          <StatusBanner
+            message={ledger.settlementBanner.message}
+            variant={ledger.settlementBanner.variant}
+          />
+        </View>
       ) : null}
 
       {ledger.rows.length === 0 ? (
@@ -126,57 +139,54 @@ export function FeeBreakdownCard({
           </Text>
         </View>
       ) : (
-        <View style={styles.listSection}>
-          <Text accessibilityRole="header" style={styles.sectionLabel}>
-            MONTHLY LEDGER ({ledger.rows.length})
-          </Text>
-          <View style={styles.rowsContainer}>
-            {ledger.rows.map((row) => {
-              const badgePalette = STATUS_BADGE_STYLES[row.status];
-              return (
-                <View
-                  key={row.id}
-                  accessible
-                  accessibilityLabel={`${row.title}, ${row.feeTypeLabel}, ${row.feeAmountFormatted}, ${row.statusLabel}${row.detailLine ? `, ${row.detailLine}` : ""}`}
-                  style={styles.monthRow}
-                >
-                  <View style={styles.monthMeta}>
-                    <Text style={styles.monthTitle}>{row.title}</Text>
-                    <Text style={styles.feeTypeText}>{row.feeTypeLabel}</Text>
-                    {row.detailLine ? (
-                      <Text style={styles.partialSubText}>
-                        {row.detailLine}
-                      </Text>
-                    ) : null}
-                  </View>
+        <View style={styles.rowsContainer}>
+          {ledger.rows.map((row, index) => {
+            const badgePalette = STATUS_BADGE_STYLES[row.status];
+            return (
+              <View
+                key={row.id}
+                accessible
+                accessibilityLabel={`${row.title}, ${row.feeTypeLabel}, ${row.feeAmountFormatted}, ${row.statusLabel}${row.detailLine ? `, ${row.detailLine}` : ""}`}
+                style={[styles.monthRow, index > 0 && styles.monthRowDivider]}
+              >
+                <View style={styles.monthMeta}>
+                  <Text style={styles.monthTitle} numberOfLines={1}>
+                    {row.title}
+                  </Text>
+                  <Text style={styles.feeTypeText} numberOfLines={1}>
+                    {row.feeTypeLabel}
+                  </Text>
+                  {row.detailLine ? (
+                    <Text style={styles.partialSubText}>{row.detailLine}</Text>
+                  ) : null}
+                </View>
 
-                  <View style={styles.monthFinance}>
-                    <Text style={styles.monthAmount}>
-                      {row.feeAmountFormatted}
-                    </Text>
-                    <View
+                <View style={styles.monthFinance}>
+                  <Text style={styles.monthAmount}>
+                    {row.feeAmountFormatted}
+                  </Text>
+                  <View
+                    style={[
+                      styles.statusPill,
+                      {
+                        backgroundColor: badgePalette.backgroundColor,
+                        borderColor: badgePalette.borderColor,
+                      },
+                    ]}
+                  >
+                    <Text
                       style={[
-                        styles.statusPill,
-                        {
-                          backgroundColor: badgePalette.backgroundColor,
-                          borderColor: badgePalette.borderColor,
-                        },
+                        styles.statusPillText,
+                        { color: badgePalette.color },
                       ]}
                     >
-                      <Text
-                        style={[
-                          styles.statusPillText,
-                          { color: badgePalette.color },
-                        ]}
-                      >
-                        {row.statusLabel}
-                      </Text>
-                    </View>
+                      {row.statusLabel}
+                    </Text>
                   </View>
                 </View>
-              );
-            })}
-          </View>
+              </View>
+            );
+          })}
         </View>
       )}
     </View>
@@ -188,184 +198,138 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.cardBg,
     borderColor: COLORS.border,
     borderWidth: 1,
-    borderRadius: RADII.lg,
-    padding: SPACING.lg,
-    gap: SPACING.md,
-  },
-  headerRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: SPACING.sm,
-  },
-  badge: {
-    backgroundColor: COLORS.emeraldLight,
-    color: COLORS.emeraldDark,
-    borderColor: COLORS.emeraldBorder,
-    borderWidth: 1,
-    borderRadius: RADII.pill,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs,
-    fontSize: 11,
-    fontWeight: "700",
+    borderRadius: RADII.md,
     overflow: "hidden",
   },
-  studentTag: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: COLORS.textSecondary,
-  },
-  statsSection: {
-    gap: SPACING.sm,
-  },
-  statsTopRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: SPACING.sm,
-  },
-  statBox: {
-    flexGrow: 1,
-    flexBasis: 130,
-    backgroundColor: COLORS.inputBg,
-    borderColor: COLORS.border,
-    borderWidth: 1,
-    borderRadius: RADII.md,
-    paddingHorizontal: SPACING.md,
+  headerRow: {
+    paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
-    gap: SPACING.xs,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.divider,
+  },
+  title: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: COLORS.textPrimary,
+    letterSpacing: -0.2,
+  },
+  subtitle: {
+    marginTop: 2,
+    fontSize: 12,
+    color: COLORS.textMuted,
+  },
+  statsStrip: {
+    flexDirection: "row",
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.divider,
+  },
+  statCell: {
+    flex: 1,
+    minWidth: 0,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 10,
+    gap: 2,
+  },
+  statCellDivider: {
+    borderRightWidth: 1,
+    borderRightColor: COLORS.divider,
   },
   statLabel: {
     fontSize: 11,
-    fontWeight: "700",
+    fontWeight: "500",
     color: COLORS.textSecondary,
-    letterSpacing: 0.3,
   },
   statValue: {
-    fontSize: 18,
-    fontWeight: "800",
+    fontSize: 16,
+    fontWeight: "600",
     color: COLORS.textPrimary,
-  },
-  netBalanceBox: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: SPACING.sm,
-    borderWidth: 1,
-    borderRadius: RADII.md,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.md,
-  },
-  netBalanceCleared: {
-    backgroundColor: COLORS.emeraldLight,
-    borderColor: COLORS.emeraldBorder,
-  },
-  netBalanceDue: {
-    backgroundColor: COLORS.amberLight,
-    borderColor: COLORS.amberBorder,
-  },
-  netBalanceLabel: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: COLORS.textSecondary,
-    letterSpacing: 0.4,
-  },
-  netBalanceValue: {
-    fontSize: 20,
-    fontWeight: "800",
+    letterSpacing: -0.3,
+    fontVariant: ["tabular-nums"],
   },
   statValuePaid: {
-    color: COLORS.emeraldDark,
+    color: COLORS.emeraldPrimary,
   },
   statValueDue: {
     color: COLORS.amberText,
   },
+  bannerWrap: {
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.divider,
+  },
   emptyBox: {
-    backgroundColor: COLORS.inputBg,
-    borderColor: COLORS.border,
-    borderWidth: 1,
-    borderRadius: RADII.md,
-    padding: SPACING.lg,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.xl,
     alignItems: "center",
-    gap: SPACING.xs + 2,
+    gap: SPACING.xs,
   },
   emptyTitle: {
-    fontSize: 15,
-    fontWeight: "700",
+    fontSize: 14,
+    fontWeight: "600",
     color: COLORS.textPrimary,
   },
   emptyText: {
     fontSize: 13,
-    color: COLORS.textSecondary,
+    color: COLORS.textMuted,
     textAlign: "center",
     lineHeight: 19,
   },
-  listSection: {
-    gap: SPACING.sm,
-  },
-  sectionLabel: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: COLORS.textSecondary,
-    letterSpacing: 0.5,
-  },
   rowsContainer: {
-    gap: SPACING.sm,
+    backgroundColor: COLORS.cardBg,
   },
   monthRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
     justifyContent: "space-between",
     alignItems: "center",
     gap: SPACING.sm,
-    backgroundColor: COLORS.inputBg,
-    borderColor: COLORS.border,
-    borderWidth: 1,
-    borderRadius: RADII.md,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.md,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: 10,
+  },
+  monthRowDivider: {
+    borderTopWidth: 1,
+    borderTopColor: COLORS.divider,
   },
   monthMeta: {
-    flexGrow: 1,
-    flexBasis: 160,
+    flex: 1,
     minWidth: 0,
     gap: 2,
   },
   monthTitle: {
-    fontSize: 15,
-    fontWeight: "700",
+    fontSize: 14,
+    fontWeight: "500",
     color: COLORS.textPrimary,
   },
   feeTypeText: {
     fontSize: 12,
-    fontWeight: "600",
-    color: COLORS.textSecondary,
+    color: COLORS.textMuted,
   },
   partialSubText: {
-    fontSize: 12,
-    fontWeight: "600",
+    fontSize: 11,
+    fontWeight: "500",
     color: COLORS.amberText,
-    marginTop: 2,
+    marginTop: 1,
   },
   monthFinance: {
-    alignItems: "flex-end",
-    flexShrink: 1,
-    gap: SPACING.xs + 2,
+    flexDirection: "row",
+    alignItems: "center",
+    flexShrink: 0,
+    gap: SPACING.sm,
   },
   monthAmount: {
-    fontSize: 15,
-    fontWeight: "800",
+    fontSize: 14,
+    fontWeight: "600",
     color: COLORS.textPrimary,
+    fontVariant: ["tabular-nums"],
   },
   statusPill: {
     borderWidth: 1,
     borderRadius: RADII.pill,
-    paddingHorizontal: SPACING.sm + 2,
-    paddingVertical: 3,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 2,
   },
   statusPillText: {
     fontSize: 11,
-    fontWeight: "700",
+    fontWeight: "500",
   },
 });

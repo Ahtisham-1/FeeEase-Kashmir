@@ -1,35 +1,43 @@
 export const COLORS = {
-  bg: "#f6f8fa",
+  // Neutral FeeEase-Kindstep surfaces & hairlines
+  bg: "#f9f9f9",
   cardBg: "#ffffff",
-  border: "#e8edf2",
-  inputBg: "#f8fafc",
-  inputBorder: "#e2e8f0",
+  surfaceMuted: "#fafafa",
+  border: "#e6e8ea",
+  divider: "#f0f0f0",
+  inputBg: "#ffffff",
+  inputBorder: "#e6e8ea",
 
-  emeraldPrimary: "#10b981",
-  emeraldDark: "#059669",
-  emeraldDeeper: "#047857",
-  emeraldLight: "#ecfdf5",
-  emeraldBorder: "#a7f3d0",
+  // Primary brand green & success state (token names kept for compatibility)
+  emeraldPrimary: "#167e4b",
+  emeraldDark: "#12693e",
+  emeraldDeeper: "#167e4b",
+  emeraldLight: "#f0faf4",
+  emeraldBorder: "#cfe9da",
 
-  amberPrimary: "#f59e0b",
-  amberText: "#d97706",
+  // Amber / pending state
+  amberPrimary: "#b45309",
+  amberText: "#b45309",
   amberLight: "#fffbeb",
   amberBorder: "#fde68a",
 
-  dangerText: "#dc2626",
-  dangerBg: "#fef2f2",
-  dangerBorder: "#fecaca",
+  // Danger / failed state
+  dangerText: "#b91c1c",
+  dangerBg: "#fbf2f0",
+  dangerBorder: "#fbe3e3",
 
-  textPrimary: "#0f172a",
-  textSecondary: "#475569",
-  textMuted: "#94a3b8",
+  // Neutral inks (WCAG AA >= 4.5:1 on white)
+  textPrimary: "#161618",
+  textLabel: "#525252",
+  textSecondary: "#6b6b70",
+  textMuted: "#707070",
   white: "#ffffff",
 } as const;
 
 export const RADII = {
   sm: 8,
-  md: 14,
-  lg: 20,
+  md: 12,
+  lg: 16,
   pill: 9999,
 } as const;
 

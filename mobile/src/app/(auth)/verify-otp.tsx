@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { SymbolView } from "expo-symbols";
 import { StatusBanner } from "@/src/components/common/StatusBanner";
 import { useAuth } from "@/src/context/AuthContext";
 import { ApiError } from "@/src/services/apiClient";
@@ -199,107 +200,125 @@ export default function VerifyOtpScreen() {
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.card}>
-            <Text style={styles.badge}>EMAIL VERIFICATION</Text>
-            <Text accessibilityRole="header" style={styles.title}>
-              Verify Your Email
-            </Text>
-            <Text style={styles.subtitle}>{email}</Text>
-
-            {errorMessage ? (
-              <StatusBanner message={errorMessage} variant="error" />
-            ) : null}
-
-            {successMessage ? (
-              <StatusBanner message={successMessage} variant="success" />
-            ) : null}
-
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>6-Digit Verification Code</Text>
-              <TextInput
-                style={styles.otpInput}
-                accessibilityLabel="6-digit email verification code"
-                value={otpCode}
-                onChangeText={(text) =>
-                  setOtpCode(text.replace(/\D/g, "").slice(0, 6))
-                }
-                placeholder="123456"
-                placeholderTextColor={COLORS.textMuted}
-                keyboardType="number-pad"
-                maxLength={6}
-                textContentType="oneTimeCode"
-                editable={!isBusy}
-                returnKeyType="done"
-                onSubmitEditing={() => {
-                  void handleVerify();
+          <View style={styles.brandRow}>
+            <View style={styles.brandMark}>
+              <SymbolView
+                name={{
+                  ios: "building.2.fill",
+                  android: "school",
+                  web: "school",
                 }}
+                tintColor={COLORS.white}
+                size={20}
               />
             </View>
+            <Text style={styles.brandText}>FeeEase</Text>
+          </View>
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Verify email code and enter FeeEase"
-              accessibilityState={{ busy: isBusy, disabled: isBusy }}
-              disabled={isBusy}
-              onPress={() => {
-                void handleVerify();
-              }}
-              style={({ pressed }) => [
-                styles.primaryButton,
-                pressed && styles.primaryButtonPressed,
-                isBusy && styles.buttonDisabled,
-              ]}
-            >
-              {isBusy ? (
-                <ActivityIndicator color={COLORS.white} />
-              ) : (
-                <Text style={styles.primaryButtonText}>
-                  Verify & Enter FeeEase
-                </Text>
-              )}
-            </Pressable>
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text accessibilityRole="header" style={styles.title}>
+                Verify Your Email
+              </Text>
+              <Text style={styles.subtitle}>{email}</Text>
+            </View>
 
-            <Text style={styles.cooldownText}>
-              {cooldownSeconds > 0
-                ? `You can request another code in ${cooldownSeconds}s.`
-                : "You can request a new verification code now."}
-            </Text>
+            <View style={styles.cardBody}>
+              {errorMessage ? (
+                <StatusBanner message={errorMessage} variant="error" />
+              ) : null}
 
-            <View style={styles.secondaryRow}>
+              {successMessage ? (
+                <StatusBanner message={successMessage} variant="success" />
+              ) : null}
+
+              <View style={styles.fieldGroup}>
+                <Text style={styles.label}>6-digit verification code</Text>
+                <TextInput
+                  style={styles.otpInput}
+                  accessibilityLabel="6-digit email verification code"
+                  value={otpCode}
+                  onChangeText={(text) =>
+                    setOtpCode(text.replace(/\D/g, "").slice(0, 6))
+                  }
+                  placeholder="123456"
+                  placeholderTextColor={COLORS.textMuted}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  textContentType="oneTimeCode"
+                  editable={!isBusy}
+                  returnKeyType="done"
+                  onSubmitEditing={() => {
+                    void handleVerify();
+                  }}
+                />
+              </View>
+
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Resend verification code"
-                accessibilityState={{
-                  disabled: isBusy || cooldownSeconds > 0,
-                }}
-                hitSlop={8}
-                disabled={isBusy || cooldownSeconds > 0}
+                accessibilityLabel="Verify email code and enter FeeEase"
+                accessibilityState={{ busy: isBusy, disabled: isBusy }}
+                disabled={isBusy}
                 onPress={() => {
-                  void handleResend();
+                  void handleVerify();
                 }}
-                style={[
-                  styles.secondaryButton,
-                  (isBusy || cooldownSeconds > 0) && styles.buttonDisabled,
+                style={({ pressed }) => [
+                  styles.primaryButton,
+                  pressed && styles.primaryButtonPressed,
+                  isBusy && styles.buttonDisabled,
                 ]}
               >
-                <Text style={styles.secondaryButtonText}>
-                  {cooldownSeconds > 0
-                    ? `Resend (${cooldownSeconds}s)`
-                    : "Resend Code"}
-                </Text>
+                {isBusy ? (
+                  <ActivityIndicator color={COLORS.white} />
+                ) : (
+                  <Text style={styles.primaryButtonText}>
+                    Verify & Enter FeeEase
+                  </Text>
+                )}
               </Pressable>
 
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Edit email address"
-                accessibilityState={{ disabled: isBusy }}
-                hitSlop={8}
-                disabled={isBusy}
-                onPress={handleEditEmail}
-                style={styles.secondaryButton}
-              >
-                <Text style={styles.secondaryButtonText}>Edit Email</Text>
-              </Pressable>
+              <Text style={styles.cooldownText}>
+                {cooldownSeconds > 0
+                  ? `You can request another code in ${cooldownSeconds}s.`
+                  : "You can request a new verification code now."}
+              </Text>
+
+              <View style={styles.secondaryRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Resend verification code"
+                  accessibilityState={{
+                    disabled: isBusy || cooldownSeconds > 0,
+                  }}
+                  hitSlop={8}
+                  disabled={isBusy || cooldownSeconds > 0}
+                  onPress={() => {
+                    void handleResend();
+                  }}
+                  style={[
+                    styles.secondaryButton,
+                    (isBusy || cooldownSeconds > 0) && styles.buttonDisabled,
+                  ]}
+                >
+                  <Text style={styles.secondaryButtonText}>
+                    {cooldownSeconds > 0
+                      ? `Resend (${cooldownSeconds}s)`
+                      : "Resend Code"}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit email address"
+                  accessibilityState={{ disabled: isBusy }}
+                  hitSlop={8}
+                  disabled={isBusy}
+                  onPress={handleEditEmail}
+                  style={styles.secondaryButton}
+                >
+                  <Text style={styles.secondaryButtonText}>Edit Email</Text>
+                </Pressable>
+              </View>
             </View>
           </View>
         </ScrollView>
@@ -319,70 +338,93 @@ const styles = StyleSheet.create({
   fallbackContainer: {
     flex: 1,
     justifyContent: "center",
-    padding: SPACING.xl,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.xl,
   },
   scrollContent: {
     flexGrow: 1,
     justifyContent: "center",
-    padding: SPACING.xl,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.xl,
+  },
+  brandRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    marginBottom: SPACING.xl,
+  },
+  brandMark: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: COLORS.emeraldPrimary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  brandText: {
+    fontSize: 21,
+    fontWeight: "600",
+    color: COLORS.textPrimary,
+    letterSpacing: -0.4,
   },
   card: {
+    width: "100%",
+    maxWidth: 420,
+    alignSelf: "center",
     backgroundColor: COLORS.cardBg,
     borderColor: COLORS.border,
     borderWidth: 1,
     borderRadius: RADII.lg,
-    padding: SPACING.xl,
-    gap: SPACING.md,
-  },
-  badge: {
-    alignSelf: "center",
-    backgroundColor: COLORS.emeraldLight,
-    color: COLORS.emeraldDark,
-    borderColor: COLORS.emeraldBorder,
-    borderWidth: 1,
-    borderRadius: RADII.pill,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs,
-    fontSize: 12,
-    fontWeight: "700",
     overflow: "hidden",
   },
+  cardHeader: {
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.divider,
+  },
+  cardBody: {
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: 20,
+    gap: SPACING.lg,
+  },
   title: {
-    fontSize: 24,
-    fontWeight: "800",
+    fontSize: 20,
+    fontWeight: "600",
     color: COLORS.textPrimary,
-    textAlign: "center",
+    letterSpacing: -0.4,
   },
   subtitle: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: COLORS.emeraldDark,
-    textAlign: "center",
+    marginTop: 4,
+    fontSize: 13,
+    fontWeight: "500",
+    color: COLORS.textMuted,
   },
   fieldGroup: {
-    gap: SPACING.xs + 2,
+    gap: 6,
   },
   label: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: COLORS.textPrimary,
+    fontSize: 12,
+    fontWeight: "500",
+    color: COLORS.textLabel,
   },
   otpInput: {
-    minHeight: 54,
+    minHeight: 48,
     backgroundColor: COLORS.inputBg,
     borderColor: COLORS.inputBorder,
     borderWidth: 1,
     borderRadius: RADII.sm,
     paddingHorizontal: SPACING.md,
-    fontSize: 22,
-    fontWeight: "700",
+    fontSize: 20,
+    fontWeight: "600",
     letterSpacing: 6,
     textAlign: "center",
     color: COLORS.textPrimary,
   },
   primaryButton: {
-    minHeight: 48,
-    borderRadius: RADII.md,
+    minHeight: 42,
+    borderRadius: RADII.sm,
     backgroundColor: COLORS.emeraldPrimary,
     alignItems: "center",
     justifyContent: "center",
@@ -392,16 +434,16 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.emeraldDark,
   },
   buttonDisabled: {
-    opacity: 0.55,
+    opacity: 0.5,
   },
   primaryButtonText: {
     color: COLORS.white,
-    fontSize: 16,
-    fontWeight: "700",
+    fontSize: 14,
+    fontWeight: "600",
   },
   cooldownText: {
-    fontSize: 13,
-    color: COLORS.textSecondary,
+    fontSize: 12,
+    color: COLORS.textMuted,
     textAlign: "center",
   },
   secondaryRow: {
@@ -411,18 +453,18 @@ const styles = StyleSheet.create({
   },
   secondaryButton: {
     flex: 1,
-    minHeight: 44,
+    minHeight: 38,
     borderRadius: RADII.sm,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.inputBg,
+    backgroundColor: COLORS.cardBg,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: SPACING.sm,
   },
   secondaryButtonText: {
     fontSize: 13,
-    fontWeight: "700",
+    fontWeight: "500",
     color: COLORS.textPrimary,
   },
 });
