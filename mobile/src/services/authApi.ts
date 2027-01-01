@@ -189,10 +189,9 @@ export function createAuthApi(client: AuthClient = defaultAuthClient): AuthApi {
     assertValidEmail(normalizedEmail);
     assertValidRegistrationPassword(password);
 
-    // Mobile registration always forces role="parent" so admin accounts cannot be created here.
     const raw = await client.requestJson<unknown>("/api/auth/register", {
       method: "POST",
-      body: { email: normalizedEmail, password, role: "parent" },
+      body: { email: normalizedEmail, password },
       skipAuth: true,
     });
     return parseAuthMessageResponse(raw);

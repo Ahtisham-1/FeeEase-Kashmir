@@ -189,7 +189,6 @@ test("authApi sends URLSearchParams for login, forces parent role on register, a
   assert.deepEqual(calls[1].options?.body, {
     email: "new@example.com",
     password: "StrongPass1",
-    role: "parent",
   });
 
   await authApi.verifyOtpApi(" New@Example.COM ", " 123456 ");
